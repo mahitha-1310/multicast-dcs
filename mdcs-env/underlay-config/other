@@ -1,0 +1,25 @@
+#
+# This file is part of mDCS.
+#
+# Copyright (C) 2025
+#
+# This file is distributed WITHOUT ANY WARRANTY. See the file
+# `license' for details on this and other legal matters.
+#
+# Defines routes in the network configuration
+# in this format:
+#	nf    dest		via
+r	clt1	default	2000::1
+r	r1	2000::1/7	2000::1
+r	r1	3000::1/7	3000::1
+r	srv1	default	3000::1
+
+## commands to run in network namespace as root
+# nf    cmd
+c r1	iptables -A FORWARD -p all -j ACCEPT
+c r1	iptables -A FORWARD -j LOG
+c r1	iptables -A OUTPUT -p tcp -j ACCEPT
+c r1	iptables -A OUTPUT -j LOG
+c srv1	iptables -A INPUT -p tcp -j ACCEPT
+
+
