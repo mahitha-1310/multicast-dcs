@@ -38,7 +38,7 @@ bind_directories(){
 	                fi
 	        done
 	        # readonly binds
-	        for dir in etc/alternatives bin home lib lib32 lib64 media root sbin sys usr $FORWARDER_PATH $OVERLAY_CONFIG_PATH $UNDERLAY_CONFIG_PATH
+	        for dir in etc/alternatives bin home lib lib32 lib64 media root sbin sys usr $RP_PATH $OVERLAY_CONFIG_PATH $UNDERLAY_CONFIG_PATH
 	        do
 							echo INFO: readonly binds: $dir
 	                if [ -d /$dir ]
@@ -63,11 +63,11 @@ bind_directories(){
 set -e
 #validates global variables, and if empty takes default values
 [ -z "$CHROOT_PATH" ] && error ERROR: Empty CHROOT_PATH
-[ -z "$FORWARDER_PATH" ] && error ERROR: Empty FORWARDER_PATH
+[ -z "$RP_PATH" ] && error ERROR: Empty RP_PATH
 [ -z "$UNDERLAY_CONFIG_PATH" ] && error ERROR: Empty UNDERLAY_CONFIG_PATH
 [ -z "$OVERLAY_CONFIG_PATH" ] && error ERROR: Empty OVERLAY_CONFIG_PATH
 chroot=$CHROOT_PATH
-forwarder_path=$FORWARDER_PATH
+rp_path=$RP_PATH
 
 #directory from where this file is being executed
 export p=`pwd`
@@ -83,9 +83,9 @@ else
 	cd $chroot
 	#distribution specifics main libraries Ubuntu >16
 	#rootdirs="etc/alternatives bin dev home lib lib32 lib64 media mnt net/cc/ngni net/temp net/u proc root sbin sys usr"
-	#sudo mkdir -p $rootdirs $forwarder_path run
+	#sudo mkdir -p $rootdirs $rp_path run
 	rootdirs="etc/alternatives"
-	sudo mkdir -p $rootdirs $forwarder_path $UNDERLAY_CONFIG_PATH $OVERLAY_CONFIG_PATH
+	sudo mkdir -p $rootdirs $rp_path $UNDERLAY_CONFIG_PATH $OVERLAY_CONFIG_PATH
 	#local configuration to the main chrooted folders, includes sudoers,
 	#name resolutions and passwords so each tmux thread has the same basic configuration
 	#if grep Fossa /etc/os-release #Todo: multiple linux releases
@@ -109,6 +109,6 @@ else
 fi
 echo INFO: CONFIGURATION
 echo INFO: Root folder in: $chroot
-echo INFO: Forwarder folder in: $forwarder_path
+echo INFO: Forwarder folder in: $rp_path
 echo INFO: Configuration directory: $OVERLAY_CONFIG_PATH
 echo INFO: Configuration directory: $UNDERLAY_CONFIG_PATH
