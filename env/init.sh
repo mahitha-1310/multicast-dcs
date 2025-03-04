@@ -85,9 +85,11 @@ asroot(){
 	do
 		ip -6 link add name br-$bridge type bridge 2>&1 |grep -v 'RTNETLINK answers: File exists'
 		ip -6 link show
+		echo INFO: setting up br-$bridge
 		ip -6 link set br-$bridge up
 		#echo 8 > /sys/class/net/br-$bridge/bridge/group_fwd_mask
 		#sysctl "net.ipv4.conf.br-$bridge.rp_filter=0" > /dev/null
+		echo INFO: enabling forwarding br-$bridge
 		sysctl -w net.ipv6.conf.all.forwarding=1
 		#This will be set when working on host machine
 		#ethtool -K br-$bridge tx-checksum-sctp off tso off ufo off gro off gso off tx off
