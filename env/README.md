@@ -1,4 +1,7 @@
 # mDCS Environment
+IMPORTANT! 
+
+mdcs folder needs to be on ~/ 
 
 ## Pre-reqs
 - Tmux is the main requirement
@@ -11,7 +14,7 @@ sudo apt-get install tmux gawk ethtool tcpreplay
 git clone
 ```
 
-## mDCS forwarder and environment
+## mDCS rp and environment
 The process is as follows : (1) and (2) are done per test environment. And (3) is done per experiment. Finally, (4) is done to clean the entire environment.
 
 ### 1. default_config.sh
@@ -19,7 +22,7 @@ The process is as follows : (1) and (2) are done per test environment. And (3) i
 - It is the first script called to be executed.
 - It is sourced since the variables are available for the entire environment, not only for the childs of the shell calling prepare.sh, init.sh or clean.sh.
 - Defines the environment variables:
-  - FORWARDER_PATH : is the path to the forwarder's source code
+  - RP_PATH : is the path to the rp's source code
   - CHROOT_PATH : this is the path to a "rooted" directory as in a container  
   - TMUX_SOCKET_PATH : the path to the tmux socket file
   - UNDERLAY_CONFIG_PATH : path to the underlay configuration files ( details in ./underlay-config/README.md)
@@ -27,24 +30,24 @@ The process is as follows : (1) and (2) are done per test environment. And (3) i
 ```
 source default_config.sh
 ```
-#### 1.1 A user can modify the default_config links (FORWARDER_PATH and OVERLAY_CONFIG_PATH) to its local directory in the file or redoing the simlinks.
+#### 1.1 A user can modify the default_config links (RP_PATH and OVERLAY_CONFIG_PATH) to its local directory in the file or redoing the simlinks.
 - This are two examples for how it would be configured.
 - If the default_config points to your needs you can skip points 1.1.1 and 1.1.2
 
-#### 1.1.1 FORWARDER_PATH
+#### 1.1.1 RP_PATH
 This variable can be configure in the default_config file or after its execution. Example:
 ```
-sudo ln -s ~/forwarder $FORWARDER_PATH
+sudo ln -s ~/rp $RP_PATH
 ```
 Example for resulting executable directory:
 ```
-ls -la $FORWARDER_PATH/
+ls -la $RP_PATH/
 ```
 - Result:
   ```
-  /opt/forwarder/build
-  /opt/forwarder/forwarder
-  /opt/forwarder/Makefile
+  /opt/rp/build
+  /opt/rp/rp
+  /opt/rp/Makefile
   ```
 #### 1.1.2 OVERLAY_CONFIG_PATH
 This variable can be configure in the default_config file or after its execution. Example:
@@ -71,7 +74,7 @@ ls $OVERLAY_CONFIG_PATH
     INFO: user d already exists in passwd, not adding new user
     INFO: CONFIGURATION
     INFO: Root folder in: /opt/chroot
-    INFO: Forwarder folder in: /opt/forwarder
+    INFO: Forwarder folder in: /opt/rp
     INFO: Configuration directory: /opt/overlay-config
     ```
 ### 3. init.sh
@@ -121,8 +124,8 @@ Clean the environment: bridges and directories
 - Result:
     ```
     removed directory '/opt/chroot'
-    INFO: FORWARDER_PATH /opt/forwarder
-    removed '/opt/forwarder'
+    INFO: RP_PATH /opt/rp
+    removed '/opt/rp'
     INFO: OVERLAY_CONFIG_PATH /opt/overlay-config
 
     ```
