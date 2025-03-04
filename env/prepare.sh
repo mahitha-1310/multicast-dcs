@@ -109,6 +109,6 @@ else
 fi
 echo INFO: CONFIGURATION
 echo INFO: Root folder in: $chroot
-echo INFO: Forwarder folder in: $rp_path
+echo INFO: RP folder in: $rp_path
 echo INFO: Configuration directory: $OVERLAY_CONFIG_PATH
 echo INFO: Configuration directory: $UNDERLAY_CONFIG_PATH
