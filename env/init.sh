@@ -92,7 +92,7 @@ asroot(){
 		#This will be set when working on host machine
 		#ethtool -K br-$bridge tx-checksum-sctp off tso off ufo off gro off gso off tx off
 		ip6tables -A FORWARD -i br-$bridge -o br-$bridge -j ACCEPT
-		ip6tables --list
+		#ip6tables --list
 	done
 
 	echo INFO: 'Preparing host'
