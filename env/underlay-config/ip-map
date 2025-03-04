@@ -9,7 +9,7 @@
 # Defines the network configuration for the network
 # in this format:
 # Role/Network_Function	Interface	IP	Prefix
-clt a    2::2       32
-r1  a   2::1       32
-r1  b   3::1      32
-srv1    b 3::2      32
+clt a    1001::A       32
+r1  a   1001::1       32
+r1  b   2001::1      32
+srv1    b 2001::B      32

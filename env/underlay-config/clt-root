@@ -1,1 +1,1 @@
-ip -6 route add default via 2000::1
+ip -6 route add default via 1001::1
