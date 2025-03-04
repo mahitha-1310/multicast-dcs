@@ -259,7 +259,7 @@ echo INFO: Topology file: $ipmap
 [ -d "$cfgdir" ] || error ERROR: check MDCS_CONFIG_PATH exists
 [ -f "$ipmap" ] || error ERROR: check the topology file exists in $UNDERLAY_CONFIG_PATH
 # ToDo: This validation needs to be modified after modifying how the source code is exposed
-#[ -d "$chroot$rpdir/rp/$BUILD" ] || error ERROR: no $chroot$rpdir/rp/$BUILD folder mounted in chroot
+[ -d "$chroot$rpdir/rp/$BUILD" ] || error ERROR: no $chroot$rpdir/rp/$BUILD folder mounted in chroot
 ## fix for zsh with oh-my-zsh extension
 export DISABLE_AUTO_TITLE=true
 ## Exports the variables also for the execution after adding the home dir to the root
