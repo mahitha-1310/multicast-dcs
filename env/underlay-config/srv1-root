@@ -1,1 +1,1 @@
-ip -6 route add default via fec0:12::2
+ip -6 route add default via 3000::1

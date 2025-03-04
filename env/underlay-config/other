@@ -9,10 +9,10 @@
 # Defines routes in the network configuration
 # in this format:
 #	nf    dest		via
-r	clt1	default	2000::1
+r	c1	default	2000::1
 r	r1	2000::1/7	2000::1
 r	r1	3000::1/7	3000::1
-r	srv1	default	3000::1
+r	s1	default	3000::1
 
 ## commands to run in network namespace as root
 # nf    cmd
