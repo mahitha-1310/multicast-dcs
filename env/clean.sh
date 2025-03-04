@@ -55,8 +55,8 @@ then
 else
   echo INFO: deleting $chroot
   sudo rm -rv $chroot
-  echo INFO: FORWARDER_PATH $FORWARDER_PATH
-  sudo rm -rv $FORWARDER_PATH
+  echo INFO: RP_PATH $RP_PATH
+  sudo rm -rv $RP_PATH
   echo INFO: OVERLAY_CONFIG_PATH $OVERLAY_CONFIG_PATH
   sudo rm -rv $OVERLAY_CONFIG_PATH
 fi
