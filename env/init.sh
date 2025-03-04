@@ -64,7 +64,7 @@ down(){
 	do
 		echo WARNING: existing namespace $line
 	done
-	pgrep -a forwarder |
+	pgrep -a rp |
 	while read line
 	do
 		echo WARNING: mDCS still running: $line
@@ -118,7 +118,7 @@ asroot(){
 			echo -n "netns $nf added "
 		fi
 		# starts a new-window with this default variables and configuration
-		tmux -S $socket new-window -c $forwarderdir -t net -n $nf "
+		tmux -S $socket new-window -c $rpdir -t net -n $nf "
 			export nsuser=$nsuser
 			export chroot="$chroot"
 			export nf=$nf
@@ -175,7 +175,7 @@ asroot(){
 					dns=$3
 					if(dns ~ /^[0-9]/) print
 					else{
-						#cmd="'$forwarderdir/tools/dns2ip' '$cfgdir/mdcs.zone' "$0
+						#cmd="'$rpdir/tools/dns2ip' '$cfgdir/mdcs.zone' "$0
 						#cmd | getline
 						#close(cmd)
 						print
@@ -223,7 +223,7 @@ asroot(){
 		if [ -d "$cfgdir" ]
 		then
 			#This commands are sent as the first commands to be executed in each tmux session
-			tcmd cd $forwarderdir/
+			tcmd cd $rpdir/
 			#The following commands are send through ssh to tmux and executed as sudoers
 			#ulimit sets user limits for opening and setting data segments
 			tcmd ulimit -c unlimited # in vms worked out as ulimit -l unlimited
@@ -242,7 +242,7 @@ nsuser=$(id -un)
 nsgroup=$(id -gn)
 socket=$TMUX_SOCKET_PATH
 chroot=$CHROOT_PATH
-forwarderdir=$FORWARDER_PATH
+rpdir=$RP_PATH
 cfgdir=$UNDERLAY_CONFIG_PATH
 #The topology definition will always be under the configuration directory
 ipmap=$cfgdir/ip-map
@@ -255,15 +255,15 @@ echo INFO: Tmux socket: $TMUX_SOCKET_PATH
 echo INFO: Configuration directory: $cfgdir
 echo INFO: Topology file: $ipmap
 [ -d "$chroot" ] || error ERROR: check $chroot exists
-[ -d "$forwarderdir" ] || error ERROR: check FORWARDER_PATH exists
+[ -d "$rpdir" ] || error ERROR: check RP_PATH exists
 [ -d "$cfgdir" ] || error ERROR: check MDCS_CONFIG_PATH exists
 [ -f "$ipmap" ] || error ERROR: check the topology file exists in $UNDERLAY_CONFIG_PATH
 # ToDo: This validation needs to be modified after modifying how the source code is exposed
-[ -d "$chroot$forwarderdir/forwarder/$BUILD" ] || error ERROR: no $chroot$forwarderdir/forwarder/$BUILD folder mounted in chroot
+[ -d "$chroot$rpdir/rp/$BUILD" ] || error ERROR: no $chroot$rpdir/rp/$BUILD folder mounted in chroot
 ## fix for zsh with oh-my-zsh extension
 export DISABLE_AUTO_TITLE=true
 ## Exports the variables also for the execution after adding the home dir to the root
-export forwarderdir cfgdir ipmap
+export rpdir cfgdir ipmap
 export LANG=C
 
 #validates the input down to the script
