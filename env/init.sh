@@ -97,7 +97,9 @@ asroot(){
 
 	echo INFO: 'Preparing host'
 	#sysctl kernel.core_pattern=/tmp/core.%e.%h.%p.%t
+	echo INFO: Tmux session for $socket net and root
 	tmux -S $socket new-session -d -s net -n "root"
+	echo INFO: Permission for $socket root:$nsgroup
 	chown root:$nsgroup $socket
 
 	[ x"$nffilter" = x"" ] ||
