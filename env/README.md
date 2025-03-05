@@ -50,6 +50,9 @@ ls -la $RP_PATH/
   /opt/rp/Makefile
   ```
 #### 1.1.2 OVERLAY_CONFIG_PATH
+Overlay configurations refer to all the extra configuration files one needs for an RP.
+Example: an extension to the routing table, peer counter per interface 
+
 This variable can be configure in the default_config file or after its execution. Example:
 ```
 sudo ln -s $(pwd)/overlay-config $OVERLAY_CONFIG_PATH
