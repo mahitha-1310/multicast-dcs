@@ -1,1 +1,3 @@
+# This file is intendend to specify commands based on the regular expression clt
+# Meaning, it will execute the following command for all clt's, e.g., clt-1,clt-2 etc
 ip -6 route add default via fec0:1::1

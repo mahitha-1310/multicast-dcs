@@ -15,7 +15,7 @@
 #							 (4) forks tmux sessions to each network function/role
 #							 (5) establishes tmux connections to each network function
 #							 (6) loads general configurations regarding firewalls and iptables from file: other
-#							 (7) loads specific configurations from files sufixed with **-root (e.g. ip routes in sar1-root to sar1 session)
+#							 (7) loads specific configurations from files sufixed with **-root (e.g. ip routes in r1-root to r1 session)
 #				down:
 #							(8) closes tmux sessions, deletes tmux socket, deletes network functions, and deletes bridges
 #				tcmd:
@@ -105,7 +105,7 @@ asroot(){
 	chown root:$nsgroup $socket
 
 	[ x"$nffilter" = x"" ] ||
-		echo only effecting NFs specified by following regular expression: "$nffilter"
+		echo INFO: only effecting NFs specified by following regular expression: "$nffilter"
 	#Builds all the network functions defined in the topology configuration file
 	for nf in $(grep -E "$nffilter" "$ipmap" | awk '/^[a-zA-Z]/{print $1}' | sort |uniq)
 	do
@@ -193,7 +193,7 @@ asroot(){
 			cd $p
 			echo -n "$network "
 		done
-		#Other is thought for specific localhost routes e.g. from specific br-sar**
+		#Other is thought for specific localhost routes e.g. from specific br-mdcs**
 		#for now the file only exists and it is empty
 		#firewalls and iptables from the localhost
 		(
@@ -209,8 +209,8 @@ asroot(){
 			fi
 		done
 		tcmd ip a
-		#Specific commands for certain NFs e.g. fwd, sar1, sar2
-		#ip route will be added to sarXX-root for example
+		#Specific commands for certain NFs e.g. clt, r1, r2
+		#ip route will be added to rXX-root for example
 		if [ -f "$cfgdir/$nf-root" ]
 		then
 			echo INFO: adding $cfgdir/$nf-root
