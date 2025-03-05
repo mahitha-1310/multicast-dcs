@@ -1,7 +1,7 @@
 # mDCS Environment
-IMPORTANT! 
+Multicast Distributed Consensus System (mDCS) is mainly realized by replication points (RPs)
 
-mdcs folder needs to be on ~/ 
+IMPORTANT!: mdcs folder needs to be on ~/ 
 
 ## Pre-reqs
 - Tmux is the main requirement
@@ -37,7 +37,7 @@ source default_config.sh
 #### 1.1.1 RP_PATH
 This variable can be configure in the default_config file or after its execution. Example:
 ```
-sudo ln -s ~/rp $RP_PATH
+sudo ln -s ~/mdcs/rp $RP_PATH
 ```
 Example for resulting executable directory:
 ```
