@@ -45,7 +45,7 @@ static inline int create_bpf_map(const char *map_path)
 
   memset(&attr, 0, sizeof(attr));
 
-  attr.map_type = BPF_MAP_TYPE_ARRAY;
+  attr.map_type = BPF_MAP_TYPE_DEVMAP;
   attr.key_size = sizeof(__u32);
   attr.value_size = sizeof(__u32);
   attr.max_entries = 256;
