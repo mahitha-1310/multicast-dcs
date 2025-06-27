@@ -1,18 +1,124 @@
 #ifndef UTIL_H
 #define UTIL_H
-#include <bpf/bpf.h>
-#include <linux/bpf.h>
-#include <unistd.h>
-#include <fcntl.h>
-#include <sys/syscall.h>
-#include <stdio.h>
-#include <string.h>
 
-#define MAX_LINE_LENGTH 512
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <time.h>
+#include <errno.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <string.h>
+#include <netinet/in.h>
+#include <bpf/bpf.h>
+#include "../interface/mcds.h"
+#include "../interface/types.h"
+
+#define MAX_LINE_LENGTH 1024
+#define MAX_VALUES 64
+
+static inline void trim_whitespace(char *str)
+{
+  char *end;
+  while (isspace((unsigned char)*str))
+    str++;
+  if (*str == 0)
+    return;
+  end = str + strlen(str) - 1;
+  while (end > str && isspace((unsigned char)*end))
+    end--;
+  *(end + 1) = '\0';
+}
+
+int send_mcds_message(int sockfd, const struct sockaddr_in6 *dest, MCDS_T state, const char *dest_label)
+{
+  char payload[sizeof(mcds_i)] = {0};
+  mcds_i *mcds_hdr = (mcds_i *)payload;
+  mcds_hdr->state = state;
+
+  ssize_t sent = sendto(sockfd, payload, sizeof(mcds_i), 0,
+                        (const struct sockaddr *)dest, sizeof(*dest));
+  if (sent < 0)
+  {
+    perror("Failed to send packet");
+    return -1;
+  }
+
+  printf("Packet sent to %s with state=%d\n", dest_label, mcds_hdr->state);
+  return 0;
+}
+
+int recv_mcds_message(int sockfd, mcds_i *out_msg, struct sockaddr_in6 *out_src, char *out_ip, size_t ip_buf_len)
+{
+  char recv_buf[1500];
+  socklen_t src_len = sizeof(*out_src);
+
+  unsigned long recv_len = recvfrom(sockfd, recv_buf, sizeof(recv_buf), 0,
+                                    (struct sockaddr *)out_src, &src_len);
+  if (recv_len < 0)
+  {
+    perror("recvfrom");
+    return -1;
+  }
+
+  if (recv_len < sizeof(mcds_i))
+  {
+    fprintf(stderr, "Packet too small (%lu bytes)\n", recv_len);
+    return -1;
+  }
+
+  if (out_ip)
+  {
+    inet_ntop(AF_INET6, &out_src->sin6_addr, out_ip, ip_buf_len);
+  }
+
+  if (out_msg)
+  {
+    memcpy(out_msg, recv_buf, sizeof(mcds_i));
+  }
+
+  return 0;
+}
+
+int create_bpf_hash_map(const char *map_name, size_t key_size, size_t value_size,
+                        __u32 max_entries, const char *pin_path)
+{
+  struct bpf_map_create_opts opts = {
+      .sz = sizeof(opts),
+  };
+
+  int map_fd = bpf_map_create(BPF_MAP_TYPE_HASH,
+                              map_name,
+                              key_size,
+                              value_size,
+                              max_entries,
+                              &opts);
+
+  if (map_fd < 0)
+  {
+    fprintf(stderr, "Failed to create %s map: %s\n", map_name, strerror(errno));
+    return -1;
+  }
+
+  if (pin_path != NULL)
+  {
+    if (bpf_obj_pin(map_fd, pin_path) != 0)
+    {
+      fprintf(stderr, "Failed to pin %s map to %s: %s\n",
+              map_name, pin_path, strerror(errno));
+      close(map_fd);
+      return -1;
+    }
+    printf("%s map pinned to %s\n", map_name, pin_path);
+  }
+
+  return map_fd;
+}
 
 static inline char *get_value_from_config(const char *filename, const char *key)
 {
-  static char value[MAX_LINE_LENGTH];
   FILE *file = fopen(filename, "r");
   if (!file)
   {
@@ -20,17 +126,22 @@ static inline char *get_value_from_config(const char *filename, const char *key)
     return NULL;
   }
 
-  while (fgets(value, sizeof(value), file))
+  char line[MAX_LINE_LENGTH];
+  while (fgets(line, sizeof(line), file))
   {
-    char *eq = strchr(value, '=');
-    if (eq)
+    char *eq = strchr(line, '=');
+    if (!eq)
+      continue;
+
+    *eq = '\0';
+    trim_whitespace(line);
+    trim_whitespace(eq + 1);
+
+    if (strcmp(line, key) == 0)
     {
-      *eq = '\0';
-      if (strcmp(value, key) == 0)
-      {
-        fclose(file);
-        return eq + 1;
-      }
+      char *value = strdup(eq + 1);
+      fclose(file);
+      return value;
     }
   }
 
@@ -38,37 +149,31 @@ static inline char *get_value_from_config(const char *filename, const char *key)
   return NULL;
 }
 
-static inline int create_bpf_map(const char *map_path)
+static inline char **get_list_from_config(const char *filename, const char *key)
 {
-  int fd;
-  union bpf_attr attr;
+  char *raw_value = get_value_from_config(filename, key);
+  if (!raw_value)
+    return NULL;
 
-  memset(&attr, 0, sizeof(attr));
-
-  attr.map_type = BPF_MAP_TYPE_DEVMAP;
-  attr.key_size = sizeof(__u32);
-  attr.value_size = sizeof(__u32);
-  attr.max_entries = 256;
-  attr.map_flags = BPF_F_MMAPABLE;
-  strncpy((char *)attr.map_name, "rp_forward_map", BPF_OBJ_NAME_LEN - 1);
-
-  // Create the map with the syscall for th __NR_bpf which is the ID of the bpf systemcall
-  fd = syscall(__NR_bpf, BPF_MAP_CREATE, &attr, sizeof(attr));
-  if (fd < 0)
+  char **values = malloc(sizeof(char *) * (MAX_VALUES + 1));
+  if (!values)
   {
-    perror("Failed to create BPF map");
-    return -1;
+    free(raw_value);
+    return NULL;
   }
 
-  if (bpf_obj_pin(fd, map_path) < 0)
+  int count = 0;
+  char *token = strtok(raw_value, ",");
+  while (token && count < MAX_VALUES)
   {
-    perror("Failed to pin BPF map");
-    close(fd);
-    return -1;
+    trim_whitespace(token);
+    values[count++] = strdup(token);
+    token = strtok(NULL, ",");
   }
+  values[count] = NULL;
 
-  printf("Created and pinned BPF map at: %s\n", map_path);
-  return fd;
+  free(raw_value);
+  return values;
 }
 
 #endif

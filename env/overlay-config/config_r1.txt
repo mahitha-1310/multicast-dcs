@@ -1,4 +1,3 @@
-IN_IFACE=r1-mdcsa
 OUT_IFACES=r1-mdcsb
 XDP_PROG_PATH=build/xdp_rp.o
 BPF_MAP_PATH=/sys/fs/bpf/forward_ifaces
