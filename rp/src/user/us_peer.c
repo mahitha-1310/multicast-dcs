@@ -9,15 +9,12 @@
 #include <fcntl.h>
 #include <sys/select.h>
 #include "../common/util.h"
+#include "../common/network.h"
 #include "../interface/mcds.h"
 #include "../interface/types.h"
 
 #define BUFFER_SIZE 256
 
-int is_ipv6(const char *ip_str)
-{
-  return strchr(ip_str, ':') != NULL;
-}
 
 int main(int argc, char *argv[])
 {
@@ -41,22 +38,15 @@ int main(int argc, char *argv[])
   }
 
   printf("Config parsed successfully\nRP_ADDRESS: %s\nRP_GROUP_ADDRESS: %s\nIP_PORT: %s\n", rp_addr, rp_group_addr, ip_port);
-  sockfd = socket(AF_INET6, SOCK_RAW, atoi(ip_port));
+  sockfd = create_ipv6_raw_socket(atoi(ip_port));
   if (sockfd < 0)
   {
-    perror("Failed to create IPv6 raw socket");
     return EXIT_FAILURE;
   }
 
   struct sockaddr_in6 dest = {0};
-  dest.sin6_family = AF_INET6;
-  int ret = inet_pton(AF_INET6, rp_addr, &dest.sin6_addr) != 1;
-  if (ret != 1)
+  if (parse_ipv6_address(rp_addr, &dest) < 0)
   {
-    if (ret == 0)
-      fprintf(stderr, "Invalid IPv6 address format: %s\n", rp_addr);
-    else
-      perror("inet_pton IPv6");
     close(sockfd);
     return EXIT_FAILURE;
   }
@@ -94,7 +84,7 @@ int main(int argc, char *argv[])
         }
         else
         {
-          send_mcds_message(sockfd, &dest, JOIN, rp_addr);
+          send_mcds_message(sockfd, &dest, JOIN, rp_addr); // hardcoded JOIN for now
         }
       }
     }

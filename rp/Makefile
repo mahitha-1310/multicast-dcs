@@ -1,7 +1,7 @@
 SRC_DIR = src
 COMMON_DIR = $(SRC_DIR)/common
 INTERFACE_DIR = $(SRC_DIR)/interface
-XDP_DIR = $(SRC_DIR)/xdp
+TC_DIR = $(SRC_DIR)/tc
 USER_DIR = $(SRC_DIR)/user
 BUILD_DIR = build
 LOADER_DIR = loader
@@ -9,21 +9,18 @@ LOADER_DIR = loader
 LIBBPF_DIR = libbpf/src
 LIBBPF_INSTALL_DIR = /usr/lib64
 LIBBPF_HEADERS = /usr/include
-XDP_TOOLS_DIR = xdp-tools
-XDP_TOOLS_INSTALL_DIR = /usr/local/lib
-XDP_TOOLS_HEADERS = /usr/local/include
 
 CC = clang
 BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra
-CFLAGS = -Wall -Wextra -O2 -g -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(LIBBPF_HEADERS) -I$(XDP_TOOLS_HEADERS)
-LDFLAGS = -L$(LIBBPF_INSTALL_DIR) -L$(XDP_TOOLS_INSTALL_DIR) -lelf -lbpf -lxdp
+CFLAGS = -Wall -Wextra -O2 -g -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(LIBBPF_HEADERS)
+LDFLAGS = -L$(LIBBPF_INSTALL_DIR) -lelf -lbpf
 
-XDP_PROG = $(BUILD_DIR)/xdp_rp.o
+TC_PROG = $(BUILD_DIR)/tc_rp.o
 PEER = $(BUILD_DIR)/peer
 LOADER = $(BUILD_DIR)/loader
 RP = $(BUILD_DIR)/rp
 
-XDP_SOURCES = $(XDP_DIR)/xdp_rp.c
+TC_SOURCES = $(TC_DIR)/tc_rp.c
 LOADER_SOURCES = $(USER_DIR)/loader.c
 PEER_SOURCES = $(USER_DIR)/us_peer.c
 RP_SOURCES = $(USER_DIR)/us_rp.c
@@ -31,10 +28,10 @@ COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h)
 
 .DEFAULT_GOAL := all
 
-all: dependencies $(XDP_PROG) $(LOADER) $(PEER) $(RP)
+all: dependencies $(TC_PROG) $(LOADER) $(PEER) $(RP)
 
 .PHONY: dependencies
-dependencies: install_libbpf install_xdp_tool
+dependencies: install_libbpf
 
 .PHONY: install_libbpf
 install_libbpf:
@@ -50,26 +47,13 @@ install_libbpf:
 		echo "libbpf already installed."; \
 	fi
 
-.PHONY: install_xdp_tool
-install_xdp_tool: install_libbpf
-	@echo "Checking libxdp installation..."
-	@if [ ! -f "$(XDP_TOOLS_HEADERS)/xdp/libxdp.h" ] || [ ! -f "$(XDP_TOOLS_INSTALL_DIR)/libxdp.so" ]; then \
-		echo "Installing libxdp..."; \
-		rm -rf xdp-tools; \
-		git clone --depth=1 --branch v1.5.0 https://github.com/xdp-project/xdp-tools.git; \
-		cd xdp-tools && ./configure --prefix=/usr/local && make && sudo make install; \
-		sudo ldconfig; \
-		echo "libxdp installed successfully."; \
-	else \
-		echo "libxdp already installed."; \
-	fi
 
 $(BUILD_DIR):
 	@mkdir -p $@
 
-$(XDP_PROG): $(XDP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
-	@echo "Building XDP program: $@"
-	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(XDP_SOURCES) -o $@
+$(TC_PROG): $(TC_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	@echo "Building TC program: $@"
+	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(TC_SOURCES) -o $@
 
 $(LOADER): $(LOADER_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 	@echo "Building loader: $@"
@@ -83,9 +67,9 @@ $(RP): $(RP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 	@echo "Building rp: $@"
 	$(CC) $(CFLAGS) $(RP_SOURCES) -o $@ $(LDFLAGS)
 
-.PHONY: loader xdp peer rp
+.PHONY: loader tc peer rp
 loader: $(LOADER)
-xdp: $(XDP_PROG)
+tc: $(TC_PROG)
 peer: $(PEER)
 rp: $(RP)
 
@@ -107,7 +91,7 @@ check:
 .PHONY: test
 test: all
 	@echo "Running basic tests..."
-	@test -f $(XDP_PROG) || (echo "XDP program not built" && exit 1)
+	@test -f $(TC_PROG) || (echo "TC program not built" && exit 1)
 	@test -x $(LOADER) || (echo "Loader not built" && exit 1)
 	@test -x $(PEER) || (echo "Peer not built" && exit 1)
 	@test -x $(RP) || (echo "RP not built" && exit 1)
@@ -120,14 +104,14 @@ install: all
 	sudo install -m 755 $(LOADER) /usr/local/bin/
 	sudo install -m 755 $(PEER) /usr/local/bin/
 	sudo install -m 755 $(RP) /usr/local/bin/
-	sudo install -m 644 $(XDP_PROG) /usr/local/share/
+	sudo install -m 644 $(TC_PROG) /usr/local/share/
 	@echo "Installation complete."
 
 .PHONY: uninstall
 uninstall:
 	@echo "Uninstalling binaries..."
 	sudo rm -f /usr/local/bin/loader /usr/local/bin/peer /usr/local/bin/rp
-	sudo rm -f /usr/local/share/xdp_rp.o
+	sudo rm -f /usr/local/share/tc_rp.o
 	@echo "Uninstall complete."
 
 .PHONY: clean
@@ -138,19 +122,19 @@ clean:
 .PHONY: distclean
 distclean: clean
 	@echo "Cleaning all generated files..."
-	rm -rf libbpf xdp-tools
+	rm -rf libbpf
 
 .PHONY: clean-deps
 clean-deps:
 	@echo "Cleaning dependency source directories..."
-	rm -rf libbpf xdp-tools
+	rm -rf libbpf
 
 .PHONY: help
 help:
 	@echo "Available targets:"
 	@echo "  all          - Build all components (default)"
-	@echo "  dependencies - Install libbpf and libxdp"
-	@echo "  xdp          - Build XDP program only"
+	@echo "  dependencies - Install libbpf"
+	@echo "  tc           - Build TC program only"
 	@echo "  loader       - Build loader only"
 	@echo "  peer         - Build peer only"
 	@echo "  rp           - Build rp only"

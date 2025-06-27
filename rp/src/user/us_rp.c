@@ -4,6 +4,7 @@
 #include <string.h>
 #include "../common/util.h"
 #include "../common/defs.h"
+#include "../common/network.h"
 #include "../interface/mcds.h"
 #include "../interface/types.h"
 
@@ -57,10 +58,9 @@ int main(int argc, char *argv[])
   }
 
   printf("Config parsed successfully\nRP_GROUP_ADDRESS: %s\nIP_PORT: %s\n", rp_group_addr, ip_port);
-  sockfd = socket(AF_INET6, SOCK_RAW, atoi(ip_port));
+  sockfd = create_ipv6_raw_socket(atoi(ip_port));
   if (sockfd < 0)
   {
-    perror("Failed to create IPv6 raw socket");
     return EXIT_FAILURE;
   }
 
