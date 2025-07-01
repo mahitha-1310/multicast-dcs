@@ -19,16 +19,18 @@ TC_PROG = $(BUILD_DIR)/tc_rp.o
 PEER = $(BUILD_DIR)/peer
 LOADER = $(BUILD_DIR)/loader
 RP = $(BUILD_DIR)/rp
+RP_COMPLETE = $(BUILD_DIR)/rp_complete
 
 TC_SOURCES = $(TC_DIR)/tc_rp.c
 LOADER_SOURCES = $(USER_DIR)/loader.c
 PEER_SOURCES = $(USER_DIR)/us_peer.c
 RP_SOURCES = $(USER_DIR)/us_rp.c
+RP_COMPLETE_SOURCES = $(USER_DIR)/us_rp_complete.c
 COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h)
 
 .DEFAULT_GOAL := all
 
-all: dependencies $(TC_PROG) $(LOADER) $(PEER) $(RP)
+all: dependencies $(TC_PROG) $(LOADER) $(PEER) $(RP) $(RP_COMPLETE)
 
 .PHONY: dependencies
 dependencies: install_libbpf
@@ -65,13 +67,18 @@ $(PEER): $(PEER_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 
 $(RP): $(RP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 	@echo "Building rp: $@"
-	$(CC) $(CFLAGS) $(RP_SOURCES) -o $@ $(LDFLAGS)
+	$(CC) $(CFLAGS) -pthread $(RP_SOURCES) -o $@ $(LDFLAGS)
 
-.PHONY: loader tc peer rp
+$(RP_COMPLETE): $(RP_COMPLETE_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
+	@echo "Building rp_complete: $@"
+	$(CC) $(CFLAGS) -pthread $(RP_COMPLETE_SOURCES) -o $@ $(LDFLAGS)
+
+.PHONY: loader tc peer rp rp_complete
 loader: $(LOADER)
 tc: $(TC_PROG)
 peer: $(PEER)
 rp: $(RP)
+rp_complete: $(RP_COMPLETE)
 
 
 .PHONY: debug

@@ -10,8 +10,10 @@ typedef enum
   JOIN_DENIED = 2,
   LEAVE = 3,
   LEAVE_ACK = 4,
-  KEEP_ALIVE = 5,
-  KEEP_ALIVE_ACK = 6,
+  LEAVE_FAIL = 5,
+  KEEP_ALIVE = 6,
+  KEEP_ALIVE_ACK = 7,
+  ERROR = 8
 
 } MCDS_T;
 

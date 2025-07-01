@@ -10,7 +10,7 @@ struct
 {
   __uint(type, BPF_MAP_TYPE_HASH);
   __uint(max_entries, MAX_ENTRIES);
-  __type(key, struct ip_ifindex_key);
+  __type(key, struct ip_ifindex);
   __type(value, __u64);
 } peer_list SEC(".maps");
 

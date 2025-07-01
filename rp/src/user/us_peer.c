@@ -15,7 +15,6 @@
 
 #define BUFFER_SIZE 256
 
-
 int main(int argc, char *argv[])
 {
   int sockfd;
@@ -82,9 +81,17 @@ int main(int argc, char *argv[])
           printf("Quitting...\n");
           break;
         }
-        else
+        else if (c == 'j')
         {
-          send_mcds_message(sockfd, &dest, JOIN, rp_addr); // hardcoded JOIN for now
+          send_mcds_message(sockfd, &dest, JOIN, rp_addr);
+        }
+        else if (c == 'l')
+        {
+          send_mcds_message(sockfd, &dest, LEAVE, rp_addr);
+        }
+        else if (c == 'k')
+        {
+          send_mcds_message(sockfd, &dest, KEEP_ALIVE_ACK, rp_addr);
         }
       }
     }

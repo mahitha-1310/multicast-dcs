@@ -1,49 +1,112 @@
-#include <bpf/libbpf.h>
-#include <bpf/bpf.h>
-#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
-#include "../common/util.h"
+#include <time.h>
+#include <errno.h>
+#include <unistd.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <pthread.h>
+#include <linux/bpf.h>
+#include <bpf/bpf.h>
+#include <bpf/libbpf.h>
+#include <sys/select.h>
+#include <sys/time.h>
 #include "../common/defs.h"
+#include "../common/util.h"
 #include "../common/network.h"
+#include "../common/constants.h"
 #include "../interface/mcds.h"
 #include "../interface/types.h"
 
-#define BUFFER_SIZE 2048
+static int global_sockfd = -1;
+static pthread_mutex_t peer_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-int peer_list_fd = -1;
-int iface_counter_fd = -1;
+static int peer_list_fd = -1;
+static int interface_counter_fd = -1;
+
+static int initialize_and_pin_bpf_maps()
+{
+  peer_list_fd = create_bpf_hash_map("peer_list",
+                                     sizeof(struct ip_ifindex), sizeof(__u64),
+                                     MAX_ENTRIES, PEER_LIST_PIN_PATH);
+  if (peer_list_fd < 0)
+  {
+    printf("Failed to create and pin peer list BPF map\n");
+    return -1;
+  }
+
+  interface_counter_fd = create_bpf_hash_map("iface_counter",
+                                             sizeof(__u32), sizeof(__u32),
+                                             MAX_IFACES, IFACE_COUNTER_PIN_PATH);
+  if (interface_counter_fd < 0)
+  {
+    printf("Failed to create and pin interface counter BPF map\n");
+    close(peer_list_fd);
+    return -1;
+  }
+
+  printf("BPF maps created and pinned successfully for tc_rp\n");
+  return 0;
+}
+
+void *keepalive_thread(void *arg)
+{
+  const char *group_addr = (const char *)arg;
+  struct sockaddr_in6 multicast_dest = {0};
+
+  multicast_dest.sin6_family = AF_INET6;
+  if (parse_ipv6_address(group_addr, &multicast_dest) < 0)
+  {
+    printf("Failed to parse keep-alive multicast address: %s\n", group_addr);
+    return NULL;
+  }
+
+  while (1)
+  {
+    sleep(KEEP_ALIVE_INTERVAL);
+
+    pthread_mutex_lock(&peer_mutex);
+
+    __u32 ifindex = 0;
+    __u32 next_ifindex;
+    __u32 peer_count;
+    int active_ifaces = 0;
+
+    while (bpf_map_get_next_key(interface_counter_fd, &ifindex, &next_ifindex) == 0)
+    {
+      if (bpf_map_lookup_elem(interface_counter_fd, &next_ifindex, &peer_count) == 0 && peer_count > 0)
+      {
+        multicast_dest.sin6_scope_id = next_ifindex;
+
+        printf("Sending keep-alive to interface %d (multicast group %s)\n",
+               next_ifindex, group_addr);
+
+        if (send_mcds_message(global_sockfd, &multicast_dest, KEEP_ALIVE, group_addr) < 0)
+        {
+          printf("Failed to send keep-alive to interface %d\n", next_ifindex);
+        }
+        active_ifaces++;
+      }
+      ifindex = next_ifindex;
+    }
+
+    if (active_ifaces > 0)
+    {
+      printf("Sent keep-alive messages to %d active interfaces\n", active_ifaces);
+    }
+
+    pthread_mutex_unlock(&peer_mutex);
+  }
+
+  return NULL;
+}
 
 int main(int argc, char *argv[])
 {
-  int sockfd;
-
   if (argc < 2)
   {
     fprintf(stderr, "Usage: %s <config_file>\n", argv[0]);
-    return EXIT_FAILURE;
-  }
-
-  peer_list_fd = create_bpf_hash_map("peer_list",
-                                     sizeof(struct ip_ifindex),
-                                     sizeof(__u64),
-                                     MAX_ENTRIES,
-                                     "/sys/fs/bpf/peer_list");
-
-  iface_counter_fd = create_bpf_hash_map("iface_counter",
-                                         sizeof(__u32),
-                                         sizeof(__u32),
-                                         512,
-                                         "/sys/fs/bpf/iface_counter");
-
-  if (peer_list_fd < 0)
-  {
-    fprintf(stderr, "Failed to create peer_list map: %s\n", strerror(errno));
-    return EXIT_FAILURE;
-  }
-
-  if (iface_counter_fd < 0)
-  {
-    fprintf(stderr, "Failed to create iface_counter map: %s\n", strerror(errno));
     return EXIT_FAILURE;
   }
 
@@ -58,42 +121,37 @@ int main(int argc, char *argv[])
   }
 
   printf("Config parsed successfully\nRP_GROUP_ADDRESS: %s\nIP_PORT: %s\n", rp_group_addr, ip_port);
-  sockfd = create_ipv6_raw_socket(atoi(ip_port));
-  if (sockfd < 0)
+
+  if (initialize_and_pin_bpf_maps() < 0)
   {
     return EXIT_FAILURE;
   }
 
-  while (1)
+  global_sockfd = create_ipv6_raw_socket(atoi(ip_port));
+  if (global_sockfd < 0)
   {
-    struct sockaddr_in6 src_addr = {};
-    char src_ip[INET6_ADDRSTRLEN] = {};
-    mcds_i msg = {};
-
-    if (recv_mcds_message(sockfd, &msg, &src_addr, src_ip, sizeof(src_ip)) < 0)
-    {
-      continue;
-    }
-
-    printf("Received packet from [%s]: state=%d\n", src_ip, msg.state);
-
-    if (msg.state == JOIN)
-    {
-      struct ip_ifindex key = {
-          .ip = src_addr.sin6_addr,
-          .ifindex = src_addr.sin6_scope_id};
-
-      __u64 ts = (__u64)time(NULL);
-      int ret = bpf_map_update_elem(peer_list_fd, &key, &ts, BPF_NOEXIST);
-      if (ret < 0)
-      {
-        perror("bpf_map_update_elem");
-      }
-
-      printf("Added [%s] on ifindex %d\n", src_ip, key.ifindex);
-    }
+    return EXIT_FAILURE;
   }
 
-  close(sockfd);
+  pthread_t keepalive_tid;
+  if (pthread_create(&keepalive_tid, NULL, keepalive_thread, (void *)rp_group_addr) != 0)
+  {
+    fprintf(stderr, "Failed to create keep-alive thread\n");
+    close(global_sockfd);
+    return EXIT_FAILURE;
+  }
+
+  printf("Keep-alive thread started to %s\n", rp_group_addr);
+  printf("RP daemon started - BPF maps pinned and keep-alive thread running\n");
+  printf("TC program handles all JOIN/LEAVE packet processing\n");
+
+  pthread_join(keepalive_tid, NULL);
+
+  close(global_sockfd);
+  if (peer_list_fd >= 0)
+    close(peer_list_fd);
+  if (interface_counter_fd >= 0)
+    close(interface_counter_fd);
+
   return EXIT_SUCCESS;
 }
