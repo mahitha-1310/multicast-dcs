@@ -20,17 +20,19 @@ PEER = $(BUILD_DIR)/peer
 LOADER = $(BUILD_DIR)/loader
 RP = $(BUILD_DIR)/rp
 RP_COMPLETE = $(BUILD_DIR)/rp_complete
+RPA_COMPLETE = $(BUILD_DIR)/rpa_complete
 
 TC_SOURCES = $(TC_DIR)/tc_rp.c
 LOADER_SOURCES = $(USER_DIR)/loader.c
 PEER_SOURCES = $(USER_DIR)/us_peer.c
 RP_SOURCES = $(USER_DIR)/us_rp.c
 RP_COMPLETE_SOURCES = $(USER_DIR)/us_rp_complete.c
+RPA_COMPLETE_SOURCES = $(USER_DIR)/us_rpa_complete.c
 COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h)
 
 .DEFAULT_GOAL := all
 
-all: dependencies $(TC_PROG) $(LOADER) $(PEER) $(RP) $(RP_COMPLETE)
+all: dependencies $(TC_PROG) $(LOADER) $(PEER) $(RP) $(RP_COMPLETE) $(RPA_COMPLETE)
 
 .PHONY: dependencies
 dependencies: install_libbpf
@@ -73,12 +75,17 @@ $(RP_COMPLETE): $(RP_COMPLETE_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependen
 	@echo "Building rp_complete: $@"
 	$(CC) $(CFLAGS) -pthread $(RP_COMPLETE_SOURCES) -o $@ $(LDFLAGS)
 
-.PHONY: loader tc peer rp rp_complete
+$(RPA_COMPLETE): $(RPA_COMPLETE_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
+	@echo "Building rpa_complete: $@"
+	$(CC) $(CFLAGS) -pthread $(RPA_COMPLETE_SOURCES) -o $@ $(LDFLAGS)
+
+.PHONY: loader tc peer rp rp_complete rpa_complete
 loader: $(LOADER)
 tc: $(TC_PROG)
 peer: $(PEER)
 rp: $(RP)
 rp_complete: $(RP_COMPLETE)
+rpa_complete: $(RPA_COMPLETE)
 
 
 .PHONY: debug
@@ -102,6 +109,7 @@ test: all
 	@test -x $(LOADER) || (echo "Loader not built" && exit 1)
 	@test -x $(PEER) || (echo "Peer not built" && exit 1)
 	@test -x $(RP) || (echo "RP not built" && exit 1)
+	@test -x $(RPA_COMPLETE) || (echo "RPA_COMPLETE not built" && exit 1)
 
 	@echo "All binaries built successfully!"
 
@@ -111,13 +119,14 @@ install: all
 	sudo install -m 755 $(LOADER) /usr/local/bin/
 	sudo install -m 755 $(PEER) /usr/local/bin/
 	sudo install -m 755 $(RP) /usr/local/bin/
+	sudo install -m 755 $(RPA_COMPLETE) /usr/local/bin/
 	sudo install -m 644 $(TC_PROG) /usr/local/share/
 	@echo "Installation complete."
 
 .PHONY: uninstall
 uninstall:
 	@echo "Uninstalling binaries..."
-	sudo rm -f /usr/local/bin/loader /usr/local/bin/peer /usr/local/bin/rp
+	sudo rm -f /usr/local/bin/loader /usr/local/bin/peer /usr/local/bin/rp /usr/local/bin/rpa_complete
 	sudo rm -f /usr/local/share/tc_rp.o
 	@echo "Uninstall complete."
 
@@ -145,6 +154,7 @@ help:
 	@echo "  loader       - Build loader only"
 	@echo "  peer         - Build peer only"
 	@echo "  rp           - Build rp only"
+	@echo "  rpa_complete - Build rpa_complete only"
 	@echo "  debug        - Build with debug flags"
 	@echo "  test         - Run basic build tests"
 	@echo "  check        - Check build environment"
