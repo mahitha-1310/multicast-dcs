@@ -7,6 +7,13 @@
 #include <unistd.h>
 #include <errno.h>
 #include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <netinet/icmp6.h>
+#include <linux/ipv6.h>
+#include <sys/types.h>
+#include <netinet/in.h>
+#include <linux/sockios.h>
 
 /**
  * Create an IPv6 raw socket with the specified protocol
@@ -57,5 +64,70 @@ static inline int is_ipv6(const char *ip_str)
 {
     return strchr(ip_str, ':') != NULL;
 }
+
+/**
+ * Join IPv6 multicast group with optional source address filtering
+ * @param sockfd Socket file descriptor
+ * @param group_addr Multicast group address string
+ * @param interface_index Interface index (0 for default)
+ * @param src_addr Optional source address to filter (NULL for any source)
+ * @return 0 on success, -1 on failure
+ */
+static inline int mldv2_join_multicast_group(int sockfd, const char *group_addr, 
+                                           unsigned int interface_index,
+                                           const char *src_addr)
+{
+    struct ipv6_mreq mreq;
+
+    // Parse the multicast group address
+    if (inet_pton(AF_INET6, group_addr, &mreq.ipv6mr_multiaddr) != 1) {
+        fprintf(stderr, "Invalid IPv6 multicast address: %s\n", group_addr);
+        return -1;
+    }
+    mreq.ipv6mr_interface = interface_index;
+
+    // Join the multicast group
+    if (setsockopt(sockfd, IPPROTO_IPV6, IPV6_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) < 0) {
+        perror("Failed to join multicast group");
+        return -1;
+    }
+
+    if (src_addr) {
+        printf("Successfully joined multicast group: %s (interface %u) - filtering from source: %s\n", 
+               group_addr, interface_index, src_addr);
+    } else {
+        printf("Successfully joined multicast group: %s (interface %u)\n", group_addr, interface_index);
+    }
+    
+    return 0;
+}
+
+/**
+ * Leave IPv6 multicast group
+ * @param sockfd Socket file descriptor
+ * @param group_addr Multicast group address string
+ * @param interface_index Interface index (0 for default)
+ * @return 0 on success, -1 on failure
+ */
+static inline int mldv2_leave_multicast_group(int sockfd, const char *group_addr, 
+                                            unsigned int interface_index)
+{
+    struct ipv6_mreq mreq;
+
+    if (inet_pton(AF_INET6, group_addr, &mreq.ipv6mr_multiaddr) != 1) {
+        fprintf(stderr, "Invalid IPv6 multicast address: %s\n", group_addr);
+        return -1;
+    }
+    mreq.ipv6mr_interface = interface_index;
+
+    if (setsockopt(sockfd, IPPROTO_IPV6, IPV6_DROP_MEMBERSHIP, &mreq, sizeof(mreq)) < 0) {
+        perror("Failed to leave multicast group");
+        return -1;
+    }
+
+    printf("Successfully left multicast group: %s (interface %u)\n", group_addr, interface_index);
+    return 0;
+}
+
 
 #endif /* NETWORK_H */

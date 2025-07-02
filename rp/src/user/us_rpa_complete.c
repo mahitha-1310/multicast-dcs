@@ -15,7 +15,7 @@ DEFINE_PARTICIPANT_TYPE(rp_t)
 
 DEFINE_INTERFACE_COUNTER_TYPE(rp_iface_counter_t, rp_count)
 
-static rp_t rps[MAX_ENRTIES_MESH];
+static rp_t rps[MAX_ENTRIES_MESH];
 static int rp_count = 0;
 
 static rp_iface_counter_t interface_counters[MAX_IFACES];
@@ -43,7 +43,7 @@ MCDS_T message_callback(mcds_i msg, struct sockaddr_in6 *src_addr, char *src_ip)
     {
       if (errno == E2BIG)
       {
-        printf("RP with address %s denied - RP list at capacity (%d entries)\n", src_ip, MAX_ENRTIES_MESH);
+        printf("RP with address %s denied - RP list at capacity (%d entries)\n", src_ip, MAX_ENTRIES_MESH);
       }
       else
       {
@@ -58,7 +58,7 @@ MCDS_T message_callback(mcds_i msg, struct sockaddr_in6 *src_addr, char *src_ip)
     printf("RP with address %s joined successfully on interface %d at %s",
            src_ip, ifindex, ctime(&current_time));
     printf("Interface %d now has %d rps (%d/%d total rps)\n",
-           ifindex, iface_count, rp_count, MAX_ENRTIES_MESH);
+           ifindex, iface_count, rp_count, MAX_ENTRIES_MESH);
 
     return MESH_JOIN_ACK;
   }
@@ -91,6 +91,22 @@ MCDS_T message_callback(mcds_i msg, struct sockaddr_in6 *src_addr, char *src_ip)
     else
     {
       printf("RP with address %s sent keep-alive but not found or wrong interface %d\n", src_ip, ifindex);
+      return ERROR;
+    }
+  }
+  case MESH_KEEP_ALIVE_ACK:
+  {
+    int rp_idx = find_rp_t(rps, rp_count, &ip, ifindex);
+    if (rp_idx >= 0)
+    {
+      // Update the timestamp for existing RP
+      rps[rp_idx].join_time = current_time;
+      printf("RP with address %s keep-alive ACK processed - timestamp updated\n", src_ip);
+      return ERROR; // No response needed for ACK
+    }
+    else
+    {
+      printf("RP with address %s sent keep-alive ACK but not found in RP list\n", src_ip);
       return ERROR;
     }
   }
@@ -133,7 +149,8 @@ int main(int argc, char *argv[])
       .iface_counter_count = &iface_counter_count,
       .counter_struct_size = sizeof(rp_iface_counter_t),
       .participant_name = "rp",
-      .interval = KEEP_ALIVE_INTERVAL_MESH};
+      .interval = KEEP_ALIVE_INTERVAL_MESH,
+      .keep_alive = MESH_KEEP_ALIVE};
 
   pthread_t keepalive_tid;
   if (pthread_create(&keepalive_tid, NULL, keepalive_thread, &keepalive_args) != 0)

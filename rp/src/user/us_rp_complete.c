@@ -26,10 +26,8 @@ static int peer_count = 0;
 static peer_iface_counter_t interface_counters[MAX_IFACES];
 static int iface_counter_count = 0;
 
-// Generate participant management functions for peer_t
 DEFINE_PARTICIPANT_FUNCTIONS(peer_t, peers, peer_count)
 
-// Generate interface counter functions
 DEFINE_INTERFACE_COUNTER_FUNCTIONS(peer, interface_counters, iface_counter_count, peer_count)
 
 static int global_sockfd = -1;
@@ -101,6 +99,22 @@ MCDS_T message_callback(mcds_i msg, struct sockaddr_in6 *src_addr, char *src_ip)
       return ERROR;
     }
   }
+  case KEEP_ALIVE_ACK:
+  {
+    int peer_idx = find_peer_t(peers, peer_count, &ip, ifindex);
+    if (peer_idx >= 0)
+    {
+      // Update the timestamp for existing peer
+      peers[peer_idx].join_time = current_time;
+      printf("Peer with address %s keep-alive ACK processed - timestamp updated\n", src_ip);
+      return ERROR; // No response needed for ACK
+    }
+    else
+    {
+      printf("Peer with address %s sent keep-alive ACK but not found in peer list\n", src_ip);
+      return ERROR;
+    }
+  }
   default:
     return ERROR;
   }
@@ -155,7 +169,10 @@ int main(int argc, char *argv[])
       .iface_counter_count = &iface_counter_count,
       .counter_struct_size = sizeof(peer_iface_counter_t),
       .participant_name = "peer",
-      .interval = KEEP_ALIVE_INTERVAL};
+      .interval = KEEP_ALIVE_INTERVAL,
+      .keep_alive = KEEP_ALIVE
+
+  };
 
   pthread_t keepalive_tid;
   if (pthread_create(&keepalive_tid, NULL, keepalive_thread, &keepalive_args) != 0)
@@ -185,9 +202,9 @@ int main(int argc, char *argv[])
 
     send_mcds_message(global_sockfd, &src_addr, response, src_ip);
 
-    // Print status every 10 messages
+    // Print status periodically
     static int msg_count = 0;
-    if (++msg_count % 10 == 0)
+    if (++msg_count % STATUS_REPORT_INTERVAL == 0)
     {
       print_status();
     }

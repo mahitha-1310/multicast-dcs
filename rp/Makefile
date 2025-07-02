@@ -16,23 +16,27 @@ CFLAGS = -Wall -Wextra -O2 -g -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(LIBBPF_HEAD
 LDFLAGS = -L$(LIBBPF_INSTALL_DIR) -lelf -lbpf
 
 TC_PROG = $(BUILD_DIR)/tc_rp.o
+TC_RPA_PROG = $(BUILD_DIR)/tc_rpa.o
 PEER = $(BUILD_DIR)/peer
 LOADER = $(BUILD_DIR)/loader
 RP = $(BUILD_DIR)/rp
+RPA = $(BUILD_DIR)/rpa
 RP_COMPLETE = $(BUILD_DIR)/rp_complete
 RPA_COMPLETE = $(BUILD_DIR)/rpa_complete
 
 TC_SOURCES = $(TC_DIR)/tc_rp.c
+TC_RPA_SOURCES = $(TC_DIR)/tc_rpa.c
 LOADER_SOURCES = $(USER_DIR)/loader.c
 PEER_SOURCES = $(USER_DIR)/us_peer.c
 RP_SOURCES = $(USER_DIR)/us_rp.c
+RPA_SOURCES = $(USER_DIR)/us_rpa.c
 RP_COMPLETE_SOURCES = $(USER_DIR)/us_rp_complete.c
 RPA_COMPLETE_SOURCES = $(USER_DIR)/us_rpa_complete.c
 COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h)
 
 .DEFAULT_GOAL := all
 
-all: dependencies $(TC_PROG) $(LOADER) $(PEER) $(RP) $(RP_COMPLETE) $(RPA_COMPLETE)
+all: dependencies $(TC_PROG) $(TC_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA) $(RP_COMPLETE) $(RPA_COMPLETE)
 
 .PHONY: dependencies
 dependencies: install_libbpf
@@ -59,6 +63,10 @@ $(TC_PROG): $(TC_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 	@echo "Building TC program: $@"
 	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(TC_SOURCES) -o $@
 
+$(TC_RPA_PROG): $(TC_RPA_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	@echo "Building TC RPA program: $@"
+	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(TC_RPA_SOURCES) -o $@
+
 $(LOADER): $(LOADER_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 	@echo "Building loader: $@"
 	$(CC) $(CFLAGS) $(LOADER_SOURCES) -o $@ $(LDFLAGS)
@@ -71,6 +79,10 @@ $(RP): $(RP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 	@echo "Building rp: $@"
 	$(CC) $(CFLAGS) -pthread $(RP_SOURCES) -o $@ $(LDFLAGS)
 
+$(RPA): $(RPA_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
+	@echo "Building rpa: $@"
+	$(CC) $(CFLAGS) -pthread $(RPA_SOURCES) -o $@ $(LDFLAGS)
+
 $(RP_COMPLETE): $(RP_COMPLETE_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 	@echo "Building rp_complete: $@"
 	$(CC) $(CFLAGS) -pthread $(RP_COMPLETE_SOURCES) -o $@ $(LDFLAGS)
@@ -79,11 +91,13 @@ $(RPA_COMPLETE): $(RPA_COMPLETE_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) depend
 	@echo "Building rpa_complete: $@"
 	$(CC) $(CFLAGS) -pthread $(RPA_COMPLETE_SOURCES) -o $@ $(LDFLAGS)
 
-.PHONY: loader tc peer rp rp_complete rpa_complete
+.PHONY: loader tc tc_rpa peer rp rpa rp_complete rpa_complete
 loader: $(LOADER)
 tc: $(TC_PROG)
+tc_rpa: $(TC_RPA_PROG)
 peer: $(PEER)
 rp: $(RP)
+rpa: $(RPA)
 rp_complete: $(RP_COMPLETE)
 rpa_complete: $(RPA_COMPLETE)
 
@@ -106,9 +120,12 @@ check:
 test: all
 	@echo "Running basic tests..."
 	@test -f $(TC_PROG) || (echo "TC program not built" && exit 1)
+	@test -f $(TC_RPA_PROG) || (echo "TC RPA program not built" && exit 1)
 	@test -x $(LOADER) || (echo "Loader not built" && exit 1)
 	@test -x $(PEER) || (echo "Peer not built" && exit 1)
 	@test -x $(RP) || (echo "RP not built" && exit 1)
+	@test -x $(RPA) || (echo "RPA not built" && exit 1)
+	@test -x $(RP_COMPLETE) || (echo "RP_COMPLETE not built" && exit 1)
 	@test -x $(RPA_COMPLETE) || (echo "RPA_COMPLETE not built" && exit 1)
 
 	@echo "All binaries built successfully!"
@@ -119,15 +136,18 @@ install: all
 	sudo install -m 755 $(LOADER) /usr/local/bin/
 	sudo install -m 755 $(PEER) /usr/local/bin/
 	sudo install -m 755 $(RP) /usr/local/bin/
+	sudo install -m 755 $(RPA) /usr/local/bin/
+	sudo install -m 755 $(RP_COMPLETE) /usr/local/bin/
 	sudo install -m 755 $(RPA_COMPLETE) /usr/local/bin/
 	sudo install -m 644 $(TC_PROG) /usr/local/share/
+	sudo install -m 644 $(TC_RPA_PROG) /usr/local/share/
 	@echo "Installation complete."
 
 .PHONY: uninstall
 uninstall:
 	@echo "Uninstalling binaries..."
-	sudo rm -f /usr/local/bin/loader /usr/local/bin/peer /usr/local/bin/rp /usr/local/bin/rpa_complete
-	sudo rm -f /usr/local/share/tc_rp.o
+	sudo rm -f /usr/local/bin/loader /usr/local/bin/peer /usr/local/bin/rp /usr/local/bin/rpa /usr/local/bin/rp_complete /usr/local/bin/rpa_complete
+	sudo rm -f /usr/local/share/tc_rp.o /usr/local/share/tc_rpa.o
 	@echo "Uninstall complete."
 
 .PHONY: clean
@@ -150,10 +170,13 @@ help:
 	@echo "Available targets:"
 	@echo "  all          - Build all components (default)"
 	@echo "  dependencies - Install libbpf"
-	@echo "  tc           - Build TC program only"
+	@echo "  tc           - Build TC RP program only"
+	@echo "  tc_rpa       - Build TC RPA program only"
 	@echo "  loader       - Build loader only"
 	@echo "  peer         - Build peer only"
 	@echo "  rp           - Build rp only"
+	@echo "  rpa          - Build rpa only"
+	@echo "  rp_complete  - Build rp_complete only"
 	@echo "  rpa_complete - Build rpa_complete only"
 	@echo "  debug        - Build with debug flags"
 	@echo "  test         - Run basic build tests"

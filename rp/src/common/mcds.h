@@ -153,6 +153,7 @@ typedef struct
   size_t counter_struct_size;
   const char *participant_name;
   int interval;
+  MCDS_T keep_alive;
 } keepalive_args_t;
 
 static inline void *keepalive_thread(void *arg)
@@ -169,7 +170,7 @@ static inline void *keepalive_thread(void *arg)
 
   while (1)
   {
-    sleep(KEEP_ALIVE_INTERVAL);
+    sleep(args->interval);
 
     pthread_mutex_lock(args->mutex);
 
@@ -185,7 +186,7 @@ static inline void *keepalive_thread(void *arg)
       printf("Sending keep-alive to interface %d (multicast group %s)\n",
              ifindex, args->group_addr);
 
-      if (send_mcds_message(*(args->global_sockfd), &multicast_dest, KEEP_ALIVE, args->group_addr) < 0)
+      if (send_mcds_message(*(args->global_sockfd), &multicast_dest, args->keep_alive, args->group_addr) < 0)
       {
         printf("Failed to send keep-alive to interface %d\n", ifindex);
       }
