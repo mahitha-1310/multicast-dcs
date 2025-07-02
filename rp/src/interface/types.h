@@ -13,8 +13,15 @@ typedef enum
   LEAVE_FAIL = 5,
   KEEP_ALIVE = 6,
   KEEP_ALIVE_ACK = 7,
-  ERROR = 8
-
+  ERROR = 8,
+  MESH_JOIN = 9,
+  MESH_JOIN_ACK = 10,
+  MESH_JOIN_DENIED = 11,
+  MESH_LEAVE = 12,
+  MESH_LEAVE_ACK = 13,
+  MESH_LEAVE_FAIL = 14,
+  MESH_KEEP_ALIVE = 15,
+  MESH_KEEP_ALIVE_ACK = 16
 } MCDS_T;
 
 // typedef enum

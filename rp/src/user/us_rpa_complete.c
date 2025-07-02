@@ -28,6 +28,77 @@ DEFINE_INTERFACE_COUNTER_FUNCTIONS(rp, interface_counters, iface_counter_count, 
 static int global_sockfd = -1;
 static pthread_mutex_t rp_mutex = PTHREAD_MUTEX_INITIALIZER;
 
+MCDS_T message_callback(mcds_i msg, struct sockaddr_in6 *src_addr, char *src_ip)
+{
+  struct in6_addr ip = src_addr->sin6_addr;
+  uint32_t ifindex = src_addr->sin6_scope_id;
+  time_t current_time = time(NULL);
+
+  switch (msg.state)
+  {
+  case MESH_JOIN:
+  {
+    int ret = add_rp_t(rps, &rp_count, &ip, ifindex, current_time);
+    if (ret < 0)
+    {
+      if (errno == E2BIG)
+      {
+        printf("RP with address %s denied - RP list at capacity (%d entries)\n", src_ip, MAX_ENRTIES_MESH);
+      }
+      else
+      {
+        printf("RP with address %s already exists - JOIN denied\n", src_ip);
+      }
+      return MESH_JOIN_DENIED;
+    }
+
+    increment_interface_counter_rp(ifindex);
+    uint32_t iface_count = get_interface_counter_rp(ifindex);
+
+    printf("RP with address %s joined successfully on interface %d at %s",
+           src_ip, ifindex, ctime(&current_time));
+    printf("Interface %d now has %d rps (%d/%d total rps)\n",
+           ifindex, iface_count, rp_count, MAX_ENRTIES_MESH);
+
+    return MESH_JOIN_ACK;
+  }
+  case MESH_LEAVE:
+  {
+    int ret = remove_rp_t(rps, &rp_count, &ip, ifindex);
+    if (ret < 0)
+    {
+      printf("Peer with address %s failed to leave - not found in peer list\n", src_ip);
+      return MESH_LEAVE_FAIL;
+    }
+
+    decrement_interface_counter_rp(ifindex);
+    uint32_t iface_count = get_interface_counter_rp(ifindex);
+
+    printf("RP with address %s left successfully from interface %d\n", src_ip, ifindex);
+    printf("Interface %d now has %d rps (%d/%d total rps)\n",
+           ifindex, iface_count, rp_count, MAX_ENTRIES);
+
+    return MESH_LEAVE_ACK;
+  }
+  case MESH_KEEP_ALIVE:
+  {
+    int rp_idx = find_rp_t(rps, rp_count, &ip, ifindex);
+    if (rp_idx >= 0)
+    {
+      printf("RP with address %s sent keep-alive from correct interface %d\n", src_ip, ifindex);
+      return MESH_KEEP_ALIVE_ACK;
+    }
+    else
+    {
+      printf("RP with address %s sent keep-alive but not found or wrong interface %d\n", src_ip, ifindex);
+      return ERROR;
+    }
+  }
+  default:
+    return ERROR;
+  }
+}
+
 int main(int argc, char *argv[])
 {
   if (argc < 2)
@@ -73,4 +144,26 @@ int main(int argc, char *argv[])
   }
 
   printf("Keep-alive thread started to %s\n", mesh_address);
+
+  while (1)
+  {
+    struct sockaddr_in6 src_addr = {};
+    char src_ip[INET6_ADDRSTRLEN] = {};
+    mcds_i msg = {};
+
+    if (recv_mcds_message(global_sockfd, &msg, &src_addr, src_ip, sizeof(src_ip)) < 0)
+    {
+      perror("recv_mcds_message");
+      continue;
+    }
+
+    pthread_mutex_lock(&rp_mutex);
+    MCDS_T response = message_callback(msg, &src_addr, src_ip);
+    pthread_mutex_unlock(&rp_mutex);
+
+    send_mcds_message(global_sockfd, &src_addr, response, src_ip);
+  }
+
+  close(global_sockfd);
+  return EXIT_SUCCESS;
 }

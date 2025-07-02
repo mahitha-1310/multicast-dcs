@@ -137,14 +137,12 @@
     return (idx >= 0) ? array_name[idx].count_field_name : 0;                                   \
   }
 
-// Legacy typedef for backward compatibility
 typedef struct
 {
   uint32_t ifindex;
   uint32_t participant_count;
 } iface_counter_t;
 
-// Keepalive thread arguments structure
 typedef struct
 {
   const char *group_addr;
@@ -157,7 +155,6 @@ typedef struct
   int interval;
 } keepalive_args_t;
 
-// Generic keepalive thread function
 static inline void *keepalive_thread(void *arg)
 {
   keepalive_args_t *args = (keepalive_args_t *)arg;
@@ -176,7 +173,6 @@ static inline void *keepalive_thread(void *arg)
 
     pthread_mutex_lock(args->mutex);
 
-    // Cast interface_counters to access ifindex field
     char *counters = (char *)args->interface_counters;
     for (int i = 0; i < *(args->iface_counter_count); i++)
     {
