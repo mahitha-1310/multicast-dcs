@@ -3,8 +3,7 @@
 
 #include <linux/types.h>
 #include <linux/in6.h>
-
-#define MAX_ENTRIES 12000
+#include "constants.h"
 
 struct ip_ifindex
 {

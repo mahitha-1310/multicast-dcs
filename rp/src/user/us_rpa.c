@@ -112,22 +112,21 @@ int main(int argc, char *argv[])
 
   const char *config_file = argv[1];
   const char *mesh_address = get_value_from_config(config_file, "MESH_ADDRESS");
-  const char *ip_port = get_value_from_config(config_file, "IP_PORT");
 
-  if (!mesh_address || !ip_port)
+  if (!mesh_address)
   {
-    fprintf(stderr, "Failed to parse MESH_ADDRESS or IP_PORT from config\n");
+    fprintf(stderr, "Failed to parse MESH_ADDRESS from config\n");
     return EXIT_FAILURE;
   }
 
-  printf("Config parsed successfully\nMESH_ADDRESS: %s\nIP_PORT: %s\n", mesh_address, ip_port);
+  printf("Config parsed successfully\nMESH_ADDRESS: %s\nIP_PORT: %d\n", mesh_address, IP_PORT);
 
   if (initialize_and_pin_bpf_maps() < 0)
   {
     return EXIT_FAILURE;
   }
 
-  global_sockfd = create_ipv6_raw_socket(atoi(ip_port));
+  global_sockfd = create_ipv6_raw_socket(IP_PORT);
   if (global_sockfd < 0)
   {
     return EXIT_FAILURE;

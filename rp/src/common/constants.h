@@ -10,6 +10,9 @@
 #define MAX_ENTRIES 12000
 #define MAX_ENTRIES_MESH 15
 
+// Network protocol configuration
+#define IP_PORT 222
+
 #define KEEP_ALIVE_INTERVAL 60
 #define KEEP_ALIVE_INTERVAL_MESH 30
 
@@ -23,4 +26,4 @@
 #define IFACE_COUNTER_PIN_PATH BPF_PIN_BASE_PATH "/iface_counter"
 #define IFACE_COUNTER_RP_PIN_PATH BPF_PIN_BASE_PATH "/iface_counter_rp"
 
-#endif /* CONSTANTS_H */
+#endif

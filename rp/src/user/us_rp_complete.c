@@ -145,17 +145,16 @@ int main(int argc, char *argv[])
 
   const char *config_file = argv[1];
   const char *rp_group_addr = get_value_from_config(config_file, "RP_GROUP_ADDRESS");
-  const char *ip_port = get_value_from_config(config_file, "IP_PORT");
 
-  if (!rp_group_addr || !ip_port)
+  if (!rp_group_addr)
   {
-    fprintf(stderr, "Failed to parse RP_GROUP_ADDRESS or IP_PORT from config\n");
+    fprintf(stderr, "Failed to parse RP_GROUP_ADDRESS from config\n");
     return EXIT_FAILURE;
   }
 
-  printf("Config parsed successfully\nRP_GROUP_ADDRESS: %s\nIP_PORT: %s\n", rp_group_addr, ip_port);
+  printf("Config parsed successfully\nRP_GROUP_ADDRESS: %s\nIP_PORT: %d\n", rp_group_addr, IP_PORT);
 
-  global_sockfd = create_ipv6_raw_socket(atoi(ip_port));
+  global_sockfd = create_ipv6_raw_socket(IP_PORT);
   if (global_sockfd < 0)
   {
     return EXIT_FAILURE;
