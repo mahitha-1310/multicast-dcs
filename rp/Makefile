@@ -4,6 +4,7 @@ INTERFACE_DIR = $(SRC_DIR)/interface
 TC_DIR = $(SRC_DIR)/tc
 XDP_DIR = $(SRC_DIR)/xdp
 USER_DIR = $(SRC_DIR)/user
+TEST_DIR = $(SRC_DIR)/test
 BUILD_DIR = build
 LOADER_DIR = loader
 
@@ -26,6 +27,9 @@ RP = $(BUILD_DIR)/rp
 RPA = $(BUILD_DIR)/rpa
 RP_COMPLETE = $(BUILD_DIR)/rp_complete
 RPA_COMPLETE = $(BUILD_DIR)/rpa_complete
+TEST_PEER = $(BUILD_DIR)/test_peer
+TEST_XDP_RP = $(BUILD_DIR)/test_xdp_rp.o
+TEST_TC_RP = $(BUILD_DIR)/test_tc_rp.o
 
 TC_SOURCES = $(TC_DIR)/tc_rp.c
 TC_RPA_SOURCES = $(TC_DIR)/tc_rpa.c
@@ -37,10 +41,23 @@ RP_SOURCES = $(USER_DIR)/us_rp.c
 RPA_SOURCES = $(USER_DIR)/us_rpa.c
 RP_COMPLETE_SOURCES = $(USER_DIR)/us_rp_complete.c
 RPA_COMPLETE_SOURCES = $(USER_DIR)/us_rpa_complete.c
+TEST_PEER_SOURCES = $(TEST_DIR)/test_peer.c
+TEST_XDP_RP_SOURCES = $(TEST_DIR)/test_xdp_rp.c
+TEST_TC_RP_SOURCES = $(TEST_DIR)/test_tc_rp.c
 COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h)
 
-.DEFAULT_GOAL := all
+.DEFAULT_GOAL := userspace
 
+# Userspace only components (complete versions + peer)
+userspace: $(PEER) $(RP_COMPLETE) $(RPA_COMPLETE)
+
+# XDP build: XDP programs + userspace daemons + peer
+xdp: dependencies $(XDP_PROG) $(XDP_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA)
+
+# TC build: TC programs + userspace daemons + peer  
+tc: dependencies $(TC_PROG) $(TC_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA)
+
+# Build everything
 all: dependencies $(TC_PROG) $(TC_RPA_PROG) $(XDP_PROG) $(XDP_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA) $(RP_COMPLETE) $(RPA_COMPLETE)
 
 .PHONY: dependencies
@@ -104,12 +121,24 @@ $(RPA_COMPLETE): $(RPA_COMPLETE_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) depend
 	@echo "Building rpa_complete: $@"
 	$(CC) $(CFLAGS) -pthread $(RPA_COMPLETE_SOURCES) -o $@ $(LDFLAGS)
 
-.PHONY: loader tc tc_rpa xdp xdp_rpa peer rp rpa rp_complete rpa_complete
+$(TEST_PEER): $(TEST_PEER_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
+	@echo "Building test_peer: $@"
+	$(CC) $(CFLAGS) $(TEST_PEER_SOURCES) -o $@ $(LDFLAGS) -lm
+
+$(TEST_XDP_RP): $(TEST_XDP_RP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	@echo "Building test XDP program: $@"
+	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(TEST_XDP_RP_SOURCES) -o $@
+
+$(TEST_TC_RP): $(TEST_TC_RP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	@echo "Building test TC program: $@"
+	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(TEST_TC_RP_SOURCES) -o $@
+
+.PHONY: userspace tc xdp all test loader peer rp rpa rp_complete rpa_complete tc_prog tc_rpa_prog xdp_prog xdp_rpa_prog
 loader: $(LOADER)
-tc: $(TC_PROG)
-tc_rpa: $(TC_RPA_PROG)
-xdp: $(XDP_PROG)
-xdp_rpa: $(XDP_RPA_PROG)
+tc_prog: $(TC_PROG)
+tc_rpa_prog: $(TC_RPA_PROG)
+xdp_prog: $(XDP_PROG)
+xdp_rpa_prog: $(XDP_RPA_PROG)
 peer: $(PEER)
 rp: $(RP)
 rpa: $(RPA)
@@ -132,20 +161,11 @@ check:
 	@find $(SRC_DIR) -name "*.c" -o -name "*.h" | head -10
 
 .PHONY: test
-test: all
-	@echo "Running basic tests..."
-	@test -f $(TC_PROG) || (echo "TC program not built" && exit 1)
-	@test -f $(TC_RPA_PROG) || (echo "TC RPA program not built" && exit 1)
-	@test -f $(XDP_PROG) || (echo "XDP program not built" && exit 1)
-	@test -f $(XDP_RPA_PROG) || (echo "XDP RPA program not built" && exit 1)
-	@test -x $(LOADER) || (echo "Loader not built" && exit 1)
-	@test -x $(PEER) || (echo "Peer not built" && exit 1)
-	@test -x $(RP) || (echo "RP not built" && exit 1)
-	@test -x $(RPA) || (echo "RPA not built" && exit 1)
-	@test -x $(RP_COMPLETE) || (echo "RP_COMPLETE not built" && exit 1)
-	@test -x $(RPA_COMPLETE) || (echo "RPA_COMPLETE not built" && exit 1)
-
-	@echo "All binaries built successfully!"
+test: $(TEST_PEER) $(TEST_XDP_RP) $(TEST_TC_RP)
+	@echo "Test programs built successfully in $(BUILD_DIR)/"
+	@echo "  $(TEST_PEER) - Userspace test"
+	@echo "  $(TEST_XDP_RP) - XDP BPF test program"
+	@echo "  $(TEST_TC_RP) - TC BPF test program"
 
 .PHONY: install
 install: all
@@ -187,20 +207,13 @@ clean-deps:
 .PHONY: help
 help:
 	@echo "Available targets:"
-	@echo "  all          - Build all components (default)"
+	@echo "  userspace    - Build userspace-only components (us_peer, us_rp_complete, us_rpa_complete) [default]"
+	@echo "  xdp          - Build XDP components (xdp_rp.o, xdp_rpa.o, loader, us_peer, us_rp, us_rpa)"
+	@echo "  tc           - Build TC components (tc_rp.o, tc_rpa.o, loader, us_peer, us_rp, us_rpa)"
+	@echo "  all          - Build all components"
+	@echo "  test         - Build test programs in src/test"
 	@echo "  dependencies - Install libbpf"
-	@echo "  tc           - Build TC RP program only"
-	@echo "  tc_rpa       - Build TC RPA program only"
-	@echo "  xdp          - Build XDP RP program only"
-	@echo "  xdp_rpa      - Build XDP RPA program only"
-	@echo "  loader       - Build loader only"
-	@echo "  peer         - Build peer only"
-	@echo "  rp           - Build rp only"
-	@echo "  rpa          - Build rpa only"
-	@echo "  rp_complete  - Build rp_complete only"
-	@echo "  rpa_complete - Build rpa_complete only"
 	@echo "  debug        - Build with debug flags"
-	@echo "  test         - Run basic build tests"
 	@echo "  check        - Check build environment"
 	@echo "  install      - Install binaries to system"
 	@echo "  uninstall    - Remove installed binaries"
