@@ -13,8 +13,13 @@
 // Network protocol configuration
 #define IP_PORT 222
 
-#define KEEP_ALIVE_INTERVAL 60
+#define KEEP_ALIVE_INTERVAL 10
 #define KEEP_ALIVE_INTERVAL_MESH 30
+
+// Garbage collection thresholds (in seconds)
+#define GC_THRESHOLD_PEERS 120 // 2 * KEEP_ALIVE_INTERVAL
+#define GC_THRESHOLD_MESH 90   // 3 * KEEP_ALIVE_INTERVAL_MESH
+#define GC_INTERVAL 30         // Run garbage collection every 30 seconds
 
 // Status reporting intervals
 #define STATUS_REPORT_INTERVAL 10

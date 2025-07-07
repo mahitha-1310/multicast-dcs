@@ -85,16 +85,29 @@ int recv_mcds_message(int sockfd, mcds_i *out_msg, struct sockaddr_in6 *out_src,
 int create_bpf_hash_map(const char *map_name, size_t key_size, size_t value_size,
                         __u32 max_entries, const char *pin_path)
 {
+  int map_fd = -1;
+  
+  // Check if pinned map already exists
+  if (pin_path != NULL)
+  {
+    map_fd = bpf_obj_get(pin_path);
+    if (map_fd >= 0)
+    {
+      printf("%s map already exists at %s - reusing existing map\n", map_name, pin_path);
+      return map_fd;
+    }
+  }
+
   struct bpf_map_create_opts opts = {
       .sz = sizeof(opts),
   };
 
-  int map_fd = bpf_map_create(BPF_MAP_TYPE_HASH,
-                              map_name,
-                              key_size,
-                              value_size,
-                              max_entries,
-                              &opts);
+  map_fd = bpf_map_create(BPF_MAP_TYPE_HASH,
+                          map_name,
+                          key_size,
+                          value_size,
+                          max_entries,
+                          &opts);
 
   if (map_fd < 0)
   {
@@ -111,7 +124,7 @@ int create_bpf_hash_map(const char *map_name, size_t key_size, size_t value_size
       close(map_fd);
       return -1;
     }
-    printf("%s map pinned to %s\n", map_name, pin_path);
+    printf("%s map created and pinned to %s\n", map_name, pin_path);
   }
 
   return map_fd;

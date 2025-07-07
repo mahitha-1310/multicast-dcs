@@ -46,7 +46,7 @@ static int initialize_and_pin_bpf_maps()
     return -1;
   }
 
-  printf("BPF maps created and pinned successfully for tc_rp\n");
+  printf("BPF maps created and pinned successfully\n");
   return 0;
 }
 
@@ -95,6 +95,10 @@ void *keepalive_thread(void *arg)
     {
       printf("Sent keep-alive messages to %d active interfaces\n", active_ifaces);
     }
+    else
+    {
+      printf("DEBUG: No active interfaces found - BPF hash map is empty, no keep-alive messages sent\n");
+    }
 
     pthread_mutex_unlock(&peer_mutex);
   }
@@ -142,7 +146,6 @@ int main(int argc, char *argv[])
 
   printf("Keep-alive thread started to %s\n", rp_group_addr);
   printf("RP daemon started - BPF maps pinned and keep-alive thread running\n");
-  printf("TC program handles all JOIN/LEAVE packet processing\n");
 
   pthread_join(keepalive_tid, NULL);
 

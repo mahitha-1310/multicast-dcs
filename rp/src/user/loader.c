@@ -163,12 +163,59 @@ static int load_xdp_program(const char *prog_path, char **interfaces)
     return 0;
 }
 
-static int load_tc_program(const char *prog_path)
+static int load_tc_program(const char *prog_path, char **interfaces)
 {
     if (load_and_find_program(prog_path) < 0)
         return -1;
 
-    printf("TC program loaded successfully (manual attachment required)\n");
+    int prog_fd = bpf_program__fd(global_prog);
+    if (prog_fd < 0)
+    {
+        fprintf(stderr, "Failed to get TC program file descriptor\n");
+        return -1;
+    }
+
+    int attached_count = 0;
+    for (int i = 0; interfaces[i] != NULL; i++)
+    {
+        int ifindex = if_nametoindex(interfaces[i]);
+        if (ifindex == 0)
+        {
+            printf("Skipping interface %s (not found)\n", interfaces[i]);
+            continue;
+        }
+
+        // Create TC clsact qdisc and attach to ingress
+        LIBBPF_OPTS(bpf_tc_hook, hook, .ifindex = ifindex, .attach_point = BPF_TC_INGRESS);
+        LIBBPF_OPTS(bpf_tc_opts, opts, .handle = 1, .priority = 1, .prog_fd = prog_fd);
+
+        // Create clsact qdisc (ignore if exists)
+        int ret = bpf_tc_hook_create(&hook);
+        if (ret && ret != -EEXIST)
+        {
+            printf("Failed to create TC clsact qdisc on interface %s: %s\n", interfaces[i], strerror(-ret));
+            continue;
+        }
+
+        // Attach TC program to ingress
+        ret = bpf_tc_attach(&hook, &opts);
+        if (ret)
+        {
+            printf("Failed to attach TC program to interface %s ingress: %s\n", interfaces[i], strerror(-ret));
+            continue;
+        }
+
+        printf("TC program attached to interface %s ingress\n", interfaces[i]);
+        attached_count++;
+    }
+
+    if (attached_count == 0)
+    {
+        fprintf(stderr, "Failed to attach TC program to any interface\n");
+        return -1;
+    }
+
+    printf("TC program attached to %d interface(s) ingress\n", attached_count);
     return 0;
 }
 
@@ -221,8 +268,27 @@ int main(int argc, char *argv[])
     }
     else
     {
-        printf("Loading TC for manual attachment\n");
-        result = load_tc_program(prog_path);
+        printf("Loading TC program and attaching to all interfaces ingress\n");
+        
+        char **interfaces = get_all_interfaces();
+        if (!interfaces || !interfaces[0])
+        {
+            fprintf(stderr, "No active network interfaces found\n");
+            result = -1;
+        }
+        else
+        {
+            printf("Found interfaces: ");
+            for (int i = 0; interfaces[i] != NULL; i++)
+                printf("%s%s", interfaces[i], interfaces[i + 1] ? ", " : "");
+            printf("\n");
+
+            result = load_tc_program(prog_path, interfaces);
+
+            for (int i = 0; interfaces[i] != NULL; i++)
+                free(interfaces[i]);
+            free(interfaces);
+        }
     }
 
     if (prog_path) free(prog_path);
