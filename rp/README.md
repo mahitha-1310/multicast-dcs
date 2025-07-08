@@ -129,8 +129,8 @@ make test
 
 **Single test with specific number:**
 ```sh
-./build/test_peer peer.conf 1000
-# Tests with 1000 JOIN messages
+./build/test_peer peer.conf 1000 XDP
+# Tests with 1000 JOIN messages against XDP program
 ```
 
 **Automatic test suite (recommended):**
@@ -143,12 +143,19 @@ make test
 # - 10,000 JOIN messages
 # - 100,000 JOIN messages
 # - 1,000,000 JOIN messages
+# Default test type: US (userspace)
+
+./build/test_peer peer.conf "" XDP
+# Run full test suite against XDP program
 ```
 
 **Test results:**
-- Results are automatically saved to `results/performance_test_YYYY-MM-DD_HH-MM-SS.txt`
+- Results are automatically saved with test type identifier:
+  - Test suite: `results/performance_test_YYYY-MM-DD_HH-MM-SS_XDP.txt`
+  - Single test: `results/performance_test_YYYY-MM-DD_HH-MM-SS_1000_XDP.txt`
 - Each test run creates a timestamped file with detailed metrics
 - Includes response times, throughput, success rate, and test configuration
+- Test type options: **XDP**, **TC**, **US** (userspace, default)
 
 ### Test eBPF Programs
 

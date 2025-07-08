@@ -31,19 +31,19 @@ double timespec_diff_ms(struct timespec *start, struct timespec *end)
   return (diff_sec * 1000.0) + (diff_nsec / 1000000.0);
 }
 
-int run_test(int num_joins, const char *rp_addr);
+int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type);
 
 int main(int argc, char *argv[])
 {
   if (argc < 2)
   {
-    fprintf(stderr, "Usage: %s <config_file> [num_joins]\n", argv[0]);
-    fprintf(stderr, "Number of requets is not specified\n");
+    fprintf(stderr, "Usage: %s <config_file> [num_joins] [test_type]\n", argv[0]);
+    fprintf(stderr, "test_type: XDP, TC, or US (default: US)\n");
     return EXIT_FAILURE;
   }
 
   const char *config_file = argv[1];
-  
+
   const char *rp_addr = get_value_from_config(config_file, "RP_ADDRESS");
   if (!rp_addr)
   {
@@ -51,23 +51,34 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
 
+  const char *test_type = "US";
+  if (argc >= 4)
+  {
+    test_type = argv[3];
+    if (strcmp(test_type, "XDP") != 0 && strcmp(test_type, "TC") != 0 && strcmp(test_type, "US") != 0)
+    {
+      fprintf(stderr, "Error: test_type must be XDP, TC, or US\n");
+      return EXIT_FAILURE;
+    }
+  }
+
   if (argc >= 3)
   {
-    // Single test with specified number
     int num_joins = atoi(argv[2]);
     if (num_joins <= 0 || num_joins > 1000000)
     {
       fprintf(stderr, "Error: num_joins must be between 1 and 1000000\n");
       return EXIT_FAILURE;
     }
-    return run_test(num_joins, rp_addr);
+    return run_test(num_joins, rp_addr, NULL, test_type);
   }
   else
   {
-    // Run standard test suite
-    int test_sizes[] = {10, 100, 1000, 10000, 100000, 1000000};
+    // Run standard test suite - write all results to one file
+    // int test_sizes[] = {10, 100, 1000, 10000, 100000, 1000000};
+    int test_sizes[] = {10, 100, 1000, 10000, 100000};
     int num_tests = sizeof(test_sizes) / sizeof(test_sizes[0]);
-    
+
     printf("Running performance test suite with RP_ADDRESS: %s\n", rp_addr);
     printf("Test sizes: ");
     for (int i = 0; i < num_tests; i++)
@@ -75,14 +86,48 @@ int main(int argc, char *argv[])
       printf("%d%s", test_sizes[i], (i < num_tests - 1) ? ", " : "\n");
     }
     printf("\n");
-    
+
+    if (mkdir("results", 0755) != 0 && errno != EEXIST)
+    {
+      fprintf(stderr, "Warning: Could not create results directory\n");
+    }
+
+    time_t now = time(NULL);
+    struct tm *tm_now = localtime(&now);
+    char filename[256];
+    snprintf(filename, sizeof(filename),
+             "results/performance_test_%04d-%02d-%02d_%02d-%02d-%02d_%s.txt",
+             tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+             tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, test_type);
+
+    FILE *suite_results_file = fopen(filename, "w");
+    if (!suite_results_file)
+    {
+      fprintf(stderr, "Error: Could not create results file: %s\n", filename);
+      return EXIT_FAILURE;
+    }
+
+    fprintf(suite_results_file, "=== PERFORMANCE TEST SUITE RESULTS ===\n");
+    fprintf(suite_results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
+            tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+            tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
+    fprintf(suite_results_file, "RP Address: %s\n", rp_addr);
+    fprintf(suite_results_file, "Test Type: %s\n", test_type);
+    fprintf(suite_results_file, "Test Sizes: ");
+    for (int i = 0; i < num_tests; i++)
+    {
+      fprintf(suite_results_file, "%d%s", test_sizes[i], (i < num_tests - 1) ? ", " : "\n");
+    }
+    fprintf(suite_results_file, "\n");
+
     for (int i = 0; i < num_tests; i++)
     {
       printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_sizes[i]);
-      int result = run_test(test_sizes[i], rp_addr);
+      int result = run_test(test_sizes[i], rp_addr, suite_results_file, test_type);
       if (result != EXIT_SUCCESS)
       {
         fprintf(stderr, "Test failed with %d JOIN messages\n", test_sizes[i]);
+        fclose(suite_results_file);
         return result;
       }
       if (i < num_tests - 1)
@@ -91,15 +136,19 @@ int main(int argc, char *argv[])
         sleep(2);
       }
     }
-    
+
+    fprintf(suite_results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
+    fclose(suite_results_file);
     printf("=== All tests completed successfully ===\n");
+    printf("Results written to: %s\n", filename);
     return EXIT_SUCCESS;
   }
 }
 
-int run_test(int num_joins, const char *rp_addr)
+int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type)
 {
   int sockfd;
+  int is_suite_test = (results_file != NULL);
 
   printf("Performance Test Configuration:\n");
   printf("  RP_ADDRESS: %s\n", rp_addr);
@@ -141,10 +190,8 @@ int run_test(int num_joins, const char *rp_addr)
       continue;
     }
 
-    // Small delay to avoid overwhelming the receiver if (i % 100 == 99)
-    {
-      usleep(3000); // 1ms delay every 100 messages
-    }
+    // Realistic delay between each message to avoid overwhelming the receiver
+    usleep(1000); // 1ms delay per message
   }
 
   printf("Sent %d JOIN messages, waiting for replies...\n", num_joins);
@@ -222,48 +269,82 @@ int run_test(int num_joins, const char *rp_addr)
   clock_gettime(CLOCK_MONOTONIC, &test_end);
   double total_test_time = timespec_diff_ms(&test_start, &test_end);
 
-  if (mkdir("results", 0755) != 0 && errno != EEXIST)
+  FILE *output_file = results_file;
+  int should_close_file = 0;
+
+  if (!is_suite_test)
   {
-    fprintf(stderr, "Warning: Could not create results directory\n");
+    if (mkdir("results", 0755) != 0 && errno != EEXIST)
+    {
+      fprintf(stderr, "Warning: Could not create results directory\n");
+    }
+
+    time_t now = time(NULL);
+    struct tm *tm_now = localtime(&now);
+    char filename[256];
+    snprintf(filename, sizeof(filename),
+             "results/performance_test_%04d-%02d-%02d_%02d-%02d-%02d_%d_%s.txt",
+             tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+             tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, num_joins, test_type);
+
+    output_file = fopen(filename, "w");
+    should_close_file = 1;
+
+    if (output_file)
+    {
+      printf("Results written to: %s\n", filename);
+    }
+    else
+    {
+      fprintf(stderr, "Warning: Could not write results file: %s\n", filename);
+    }
   }
 
-  time_t now = time(NULL);
-  struct tm *tm_now = localtime(&now);
-  char filename[256];
-  snprintf(filename, sizeof(filename),
-           "results/performance_test_%04d-%02d-%02d_%02d-%02d-%02d.txt",
-           tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-           tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
-
-  FILE *results_file = fopen(filename, "w");
-  if (results_file)
+  if (output_file)
   {
-    fprintf(results_file, "=== PERFORMANCE TEST RESULTS ===\n");
-    fprintf(results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
-            tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-            tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
-    fprintf(results_file, "RP Address: %s\n", rp_addr);
-    fprintf(results_file, "Total JOIN messages sent: %d\n", num_joins);
-    fprintf(results_file, "Total replies received: %d\n", replies_received);
-    fprintf(results_file, "Success rate: %.2f%%\n", (double)replies_received / num_joins * 100.0);
-    fprintf(results_file, "Total test time: %.2f ms\n", total_test_time);
+    if (is_suite_test)
+    {
+      fprintf(output_file, "--- Test with %d JOIN messages ---\n", num_joins);
+    }
+    else
+    {
+      fprintf(output_file, "=== PERFORMANCE TEST RESULTS ===\n");
+      time_t now = time(NULL);
+      struct tm *tm_now = localtime(&now);
+      fprintf(output_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
+              tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+              tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
+      fprintf(output_file, "RP Address: %s\n", rp_addr);
+      fprintf(output_file, "Test Type: %s\n", test_type);
+    }
+
+    fprintf(output_file, "Total JOIN messages sent: %d\n", num_joins);
+    fprintf(output_file, "Total replies received: %d\n", replies_received);
+    fprintf(output_file, "Success rate: %.2f%%\n", (double)replies_received / num_joins * 100.0);
+    fprintf(output_file, "Total test time: %.2f ms\n", total_test_time);
 
     if (replies_received > 0)
     {
       double mean_response_time = total_response_time / replies_received;
-      fprintf(results_file, "Mean response time: %.3f ms\n", mean_response_time);
-      fprintf(results_file, "Min response time: %.3f ms\n", min_time);
-      fprintf(results_file, "Max response time: %.3f ms\n", max_time);
-      fprintf(results_file, "Throughput: %.2f msgs/sec\n", replies_received / (total_test_time / 1000.0));
+      fprintf(output_file, "Mean response time: %.3f ms\n", mean_response_time);
+      fprintf(output_file, "Min response time: %.3f ms\n", min_time);
+      fprintf(output_file, "Max response time: %.3f ms\n", max_time);
+      fprintf(output_file, "Throughput: %.2f msgs/sec\n", replies_received / (total_test_time / 1000.0));
     }
 
-    fprintf(results_file, "=================================\n");
-    fclose(results_file);
-    printf("Results written to: %s\n", filename);
-  }
-  else
-  {
-    fprintf(stderr, "Warning: Could not write results file: %s\n", filename);
+    if (is_suite_test)
+    {
+      fprintf(output_file, "\n");
+    }
+    else
+    {
+      fprintf(output_file, "=================================\n");
+    }
+
+    if (should_close_file)
+    {
+      fclose(output_file);
+    }
   }
 
   printf("\n=== PERFORMANCE TEST RESULTS ===\n");

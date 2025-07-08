@@ -48,7 +48,7 @@ static inline int init_test_config(test_config_t *config, int argc, char *argv[]
         return -1;
     }
 
-    printf("WORST-CASE TEST: %s (max load simulation)\n", config->group_addr);
+    printf("TEST RP STARTE: %s (max load simulation)\n", config->group_addr);
     return 0;
 }
 
@@ -63,7 +63,7 @@ static inline MCDS_T process_worst_case_join_userspace(
     // Check capacity first
     if (*peer_count >= max_entries)
     {
-        printf("Capacity reached (%d/%d) - JOIN_DENIED\n", *peer_count, max_entries);
+        // printf("Capacity reached (%d/%d) - JOIN_DENIED\n", *peer_count, max_entries);
         return JOIN_DENIED;
     }
 
