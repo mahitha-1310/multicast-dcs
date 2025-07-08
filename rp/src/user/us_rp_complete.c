@@ -154,7 +154,7 @@ int main(int argc, char *argv[])
 
   printf("Config parsed successfully\nRP_GROUP_ADDRESS: %s\nIP_PORT: %d\n", rp_group_addr, IP_PORT);
 
-  global_sockfd = create_ipv6_raw_socket(IP_PORT);
+  global_sockfd = create_ipv6_raw_socket(IP_PORT, 1);
   if (global_sockfd < 0)
   {
     return EXIT_FAILURE;
@@ -189,7 +189,7 @@ int main(int argc, char *argv[])
     char src_ip[INET6_ADDRSTRLEN] = {};
     mcds_i msg = {};
 
-    if (recv_mcds_message(global_sockfd, &msg, &src_addr, src_ip, sizeof(src_ip)) < 0)
+    if (recv_mcds_message(global_sockfd, &msg, &src_addr, src_ip, sizeof(src_ip), 1) < 0)
     {
       perror("recv_mcds_message");
       continue;
@@ -199,7 +199,7 @@ int main(int argc, char *argv[])
     MCDS_T response = message_callback(msg, &src_addr, src_ip);
     pthread_mutex_unlock(&peer_mutex);
 
-    send_mcds_message(global_sockfd, &src_addr, response, src_ip);
+    send_mcds_message(global_sockfd, &src_addr, response, src_ip, 1);
 
     // Print status periodically
     static int msg_count = 0;

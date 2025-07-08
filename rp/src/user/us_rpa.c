@@ -29,7 +29,7 @@ static int initialize_and_pin_bpf_maps()
 {
   rp_list_fd = create_bpf_hash_map("rp_list",
                                    sizeof(struct ip_ifindex), sizeof(__u64),
-                                   MAX_ENTRIES, RP_LIST_PIN_PATH);
+                                   MAX_ENTRIES, RP_LIST_PIN_PATH, 1);
   if (rp_list_fd < 0)
   {
     printf("Failed to create and pin peer list BPF map\n");
@@ -38,7 +38,7 @@ static int initialize_and_pin_bpf_maps()
 
   interface_counter_fd = create_bpf_hash_map("iface_counter_rp",
                                              sizeof(__u32), sizeof(__u32),
-                                             MAX_IFACES, IFACE_COUNTER_RP_PIN_PATH);
+                                             MAX_IFACES, IFACE_COUNTER_RP_PIN_PATH, 1);
   if (interface_counter_fd < 0)
   {
     printf("Failed to create and pin interface counter BPF map\n");
@@ -82,7 +82,7 @@ void *keepalive_thread(void *arg)
         printf("Sending keep-alive to interface %d (multicast group %s)\n",
                next_ifindex, mesh);
 
-        if (send_mcds_message(global_sockfd, &multicast_dest, MESH_KEEP_ALIVE, mesh) < 0)
+        if (send_mcds_message(global_sockfd, &multicast_dest, MESH_KEEP_ALIVE, mesh, 1) < 0)
         {
           printf("Failed to send keep-alive to interface %d\n", next_ifindex);
         }
@@ -130,7 +130,7 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
 
-  global_sockfd = create_ipv6_raw_socket(IP_PORT);
+  global_sockfd = create_ipv6_raw_socket(IP_PORT, 1);
   if (global_sockfd < 0)
   {
     return EXIT_FAILURE;

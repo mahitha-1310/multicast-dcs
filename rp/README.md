@@ -118,14 +118,72 @@ sudo ./build/rpa rpa.conf
 make test
 ```
 
-**Run performance tests:**
-```sh
-# Test peer JOIN performance
-./build/test_peer peer.conf 1000
+**Components built:**
+- `build/test_peer` - Performance test client for JOIN message throughput
+- `build/test_rp` - Test RP daemon  
+- `build/test_xdp_rp.o` - XDP test program with consistent read/write operations
+- `build/test_tc_rp.o` - TC test program with consistent read/write operations
+- `build/loader` - eBPF program loader for test programs
 
-# Arguments: <config_file> <number_of_joins>
-# Measures response times and throughput
+### Test Peer Performance
+
+**Single test with specific number:**
+```sh
+./build/test_peer peer.conf 1000
+# Tests with 1000 JOIN messages
 ```
+
+**Automatic test suite (recommended):**
+```sh
+./build/test_peer peer.conf
+# Runs comprehensive test suite with:
+# - 10 JOIN messages
+# - 100 JOIN messages  
+# - 1,000 JOIN messages
+# - 10,000 JOIN messages
+# - 100,000 JOIN messages
+# - 1,000,000 JOIN messages
+```
+
+**Test results:**
+- Results are automatically saved to `results/performance_test_YYYY-MM-DD_HH-MM-SS.txt`
+- Each test run creates a timestamped file with detailed metrics
+- Includes response times, throughput, success rate, and test configuration
+
+### Test eBPF Programs
+
+**XDP test program:**
+```sh
+# Load test XDP program
+sudo ./build/loader loader.test.conf
+# Edit loader.test.conf: PROGRAM_TYPE=XDP, PROG_PATH=build/test_xdp_rp.o, SECTION=test_rp_router
+
+# Run performance tests against XDP
+./build/test_peer peer.conf
+```
+
+**TC test program:**
+```sh
+# Load test TC program  
+sudo ./build/loader loader.test.conf
+# Edit loader.test.conf: PROGRAM_TYPE=TC, PROG_PATH=build/test_tc_rp.o, SECTION=test_rp_router
+
+# Run performance tests against TC
+./build/test_peer peer.conf
+```
+
+### Test Program Features
+
+**Test programs are optimized for performance testing:**
+- **Silent operation**: No printf overhead during bulk operations
+- **Consistent workload**: Always perform read + write operations for reliable benchmarking
+- **Edge case testing**: Tests full peer list capacity scenarios
+- **Always return JOIN_ACK**: Eliminates variability from JOIN_DENIED responses
+- **Realistic replacement logic**: Tests peer replacement when already exists
+
+**Test vs Production behavior:**
+- **Production**: Rejects duplicate peers with JOIN_DENIED
+- **Test**: Always accepts and replaces peers with JOIN_ACK for consistent testing
 
 ## Protocol Details
 

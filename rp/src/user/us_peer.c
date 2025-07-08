@@ -35,7 +35,7 @@ int main(int argc, char *argv[])
   }
 
   printf("Config parsed successfully\nRP_ADDRESS: %s\nRP_GROUP_ADDRESS: %s\nIP_PORT: %d\n", rp_addr, rp_group_addr, IP_PORT);
-  sockfd = create_ipv6_raw_socket(IP_PORT);
+  sockfd = create_ipv6_raw_socket(IP_PORT, 1);
   if (sockfd < 0)
   {
     return EXIT_FAILURE;
@@ -81,15 +81,15 @@ int main(int argc, char *argv[])
         }
         else if (c == 'j')
         {
-          send_mcds_message(sockfd, &dest, JOIN, rp_addr);
+          send_mcds_message(sockfd, &dest, JOIN, rp_addr, 1);
         }
         else if (c == 'l')
         {
-          send_mcds_message(sockfd, &dest, LEAVE, rp_addr);
+          send_mcds_message(sockfd, &dest, LEAVE, rp_addr, 1);
         }
         else if (c == 'k')
         {
-          send_mcds_message(sockfd, &dest, KEEP_ALIVE_ACK, rp_addr);
+          send_mcds_message(sockfd, &dest, KEEP_ALIVE_ACK, rp_addr, 1);
         }
       }
     }
@@ -100,7 +100,7 @@ int main(int argc, char *argv[])
       char src_ip[INET6_ADDRSTRLEN];
       mcds_i msg;
 
-      if (recv_mcds_message(sockfd, &msg, &src_addr, src_ip, sizeof(src_ip)) == 0)
+      if (recv_mcds_message(sockfd, &msg, &src_addr, src_ip, sizeof(src_ip), 1) == 0)
       {
         printf("Received packet from [%s]: state=%d\n", src_ip, msg.state);
       }

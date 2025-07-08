@@ -32,7 +32,7 @@ static inline void trim_whitespace(char *str)
   *(end + 1) = '\0';
 }
 
-int send_mcds_message(int sockfd, const struct sockaddr_in6 *dest, MCDS_T state, const char *dest_label)
+int send_mcds_message(int sockfd, const struct sockaddr_in6 *dest, MCDS_T state, const char *dest_label, int verbose)
 {
   char payload[sizeof(mcds_i)] = {0};
   mcds_i *mcds_hdr = (mcds_i *)payload;
@@ -46,11 +46,14 @@ int send_mcds_message(int sockfd, const struct sockaddr_in6 *dest, MCDS_T state,
     return -1;
   }
 
-  printf("Packet sent to %s with state=%d\n", dest_label, mcds_hdr->state);
+  if (verbose)
+  {
+    printf("Packet sent to %s with state=%d\n", dest_label, mcds_hdr->state);
+  }
   return 0;
 }
 
-int recv_mcds_message(int sockfd, mcds_i *out_msg, struct sockaddr_in6 *out_src, char *out_ip, size_t ip_buf_len)
+int recv_mcds_message(int sockfd, mcds_i *out_msg, struct sockaddr_in6 *out_src, char *out_ip, size_t ip_buf_len, int verbose)
 {
   char recv_buf[1500];
   socklen_t src_len = sizeof(*out_src);
@@ -65,7 +68,10 @@ int recv_mcds_message(int sockfd, mcds_i *out_msg, struct sockaddr_in6 *out_src,
 
   if (recv_len < sizeof(mcds_i))
   {
-    fprintf(stderr, "Packet too small (%lu bytes)\n", recv_len);
+    if (verbose)
+    {
+      fprintf(stderr, "Packet too small (%lu bytes)\n", recv_len);
+    }
     return -1;
   }
 
@@ -79,21 +85,29 @@ int recv_mcds_message(int sockfd, mcds_i *out_msg, struct sockaddr_in6 *out_src,
     memcpy(out_msg, recv_buf, sizeof(mcds_i));
   }
 
+  if (verbose && out_msg && out_ip)
+  {
+    printf("Packet received from %s with state=%d\n", out_ip, out_msg->state);
+  }
+
   return 0;
 }
 
 int create_bpf_hash_map(const char *map_name, size_t key_size, size_t value_size,
-                        __u32 max_entries, const char *pin_path)
+                        __u32 max_entries, const char *pin_path, int verbose)
 {
   int map_fd = -1;
-  
+
   // Check if pinned map already exists
   if (pin_path != NULL)
   {
     map_fd = bpf_obj_get(pin_path);
     if (map_fd >= 0)
     {
-      printf("%s map already exists at %s - reusing existing map\n", map_name, pin_path);
+      if (verbose)
+      {
+        printf("%s map already exists at %s - reusing existing map\n", map_name, pin_path);
+      }
       return map_fd;
     }
   }
@@ -124,7 +138,10 @@ int create_bpf_hash_map(const char *map_name, size_t key_size, size_t value_size
       close(map_fd);
       return -1;
     }
-    printf("%s map created and pinned to %s\n", map_name, pin_path);
+    if (verbose)
+    {
+      printf("%s map created and pinned to %s\n", map_name, pin_path);
+    }
   }
 
   return map_fd;
@@ -188,5 +205,29 @@ static inline char **get_list_from_config(const char *filename, const char *key)
   free(raw_value);
   return values;
 }
+
+// Convenience wrappers with default verbosity settings
+// For production/user programs - verbose by default
+#define send_mcds_message_default(sockfd, dest, state, dest_label) \
+    send_mcds_message(sockfd, dest, state, dest_label, 1)
+
+#define recv_mcds_message_default(sockfd, out_msg, out_src, out_ip, ip_buf_len) \
+    recv_mcds_message(sockfd, out_msg, out_src, out_ip, ip_buf_len, 1)
+
+#define create_bpf_hash_map_default(map_name, key_size, value_size, max_entries, pin_path) \
+    create_bpf_hash_map(map_name, key_size, value_size, max_entries, pin_path, 1)
+
+// For test programs - silent by default (no printf overhead)
+#define send_mcds_message_test(sockfd, dest, state, dest_label) \
+    send_mcds_message(sockfd, dest, state, dest_label, 0)
+
+#define recv_mcds_message_test(sockfd, out_msg, out_src, out_ip, ip_buf_len) \
+    recv_mcds_message(sockfd, out_msg, out_src, out_ip, ip_buf_len, 0)
+
+#define create_ipv6_raw_socket_test(protocol) \
+    create_ipv6_raw_socket(protocol, 0)
+
+#define create_bpf_hash_map_test(map_name, key_size, value_size, max_entries, pin_path) \
+    create_bpf_hash_map(map_name, key_size, value_size, max_entries, pin_path, 0)
 
 #endif

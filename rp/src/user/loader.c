@@ -91,7 +91,7 @@ static int validate_config_values(const char *prog_path)
     return 0;
 }
 
-static int load_and_find_program(const char *prog_path)
+static int load_and_find_program(const char *prog_path, const char *section_name)
 {
     global_obj = bpf_object__open(prog_path);
     if (!global_obj)
@@ -107,7 +107,15 @@ static int load_and_find_program(const char *prog_path)
         return -1;
     }
 
-    global_prog = bpf_object__find_program_by_name(global_obj, "rp_router");
+    // Try to find program by section name from config first
+    if (section_name && *section_name)
+    {
+        global_prog = bpf_object__find_program_by_name(global_obj, section_name);
+    }
+    
+    // Fall back to default names if section name not found
+    if (!global_prog)
+        global_prog = bpf_object__find_program_by_name(global_obj, "rp_router");
     if (!global_prog)
         global_prog = bpf_object__find_program_by_name(global_obj, "rpa_router");
     
@@ -121,9 +129,9 @@ static int load_and_find_program(const char *prog_path)
     return 0;
 }
 
-static int load_xdp_program(const char *prog_path, char **interfaces)
+static int load_xdp_program(const char *prog_path, const char *section_name, char **interfaces)
 {
-    if (load_and_find_program(prog_path) < 0)
+    if (load_and_find_program(prog_path, section_name) < 0)
         return -1;
 
     int prog_fd = bpf_program__fd(global_prog);
@@ -163,9 +171,9 @@ static int load_xdp_program(const char *prog_path, char **interfaces)
     return 0;
 }
 
-static int load_tc_program(const char *prog_path, char **interfaces)
+static int load_tc_program(const char *prog_path, const char *section_name, char **interfaces)
 {
-    if (load_and_find_program(prog_path) < 0)
+    if (load_and_find_program(prog_path, section_name) < 0)
         return -1;
 
     int prog_fd = bpf_program__fd(global_prog);
@@ -259,7 +267,7 @@ int main(int argc, char *argv[])
                 printf("%s%s", interfaces[i], interfaces[i + 1] ? ", " : "");
             printf("\n");
 
-            result = load_xdp_program(prog_path, interfaces);
+            result = load_xdp_program(prog_path, section, interfaces);
 
             for (int i = 0; interfaces[i] != NULL; i++)
                 free(interfaces[i]);
@@ -283,7 +291,7 @@ int main(int argc, char *argv[])
                 printf("%s%s", interfaces[i], interfaces[i + 1] ? ", " : "");
             printf("\n");
 
-            result = load_tc_program(prog_path, interfaces);
+            result = load_tc_program(prog_path, section, interfaces);
 
             for (int i = 0; interfaces[i] != NULL; i++)
                 free(interfaces[i]);

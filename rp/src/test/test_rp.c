@@ -19,7 +19,7 @@ int main(int argc, char *argv[])
         char src_ip[INET6_ADDRSTRLEN] = {};
         mcds_i msg = {};
 
-        if (recv_mcds_message(config.sockfd, &msg, &src_addr, src_ip, sizeof(src_ip)) < 0)
+        if (recv_mcds_message(config.sockfd, &msg, &src_addr, src_ip, sizeof(src_ip), 0) < 0)
         {
             continue;
         }
@@ -29,7 +29,7 @@ int main(int argc, char *argv[])
             MCDS_T response = process_worst_case_join_userspace(
                 peers, &peer_count, sizeof(peer_t), &src_addr, src_ip, MAX_ENTRIES);
             
-            send_mcds_message(config.sockfd, &src_addr, response, src_ip);
+            send_mcds_message(config.sockfd, &src_addr, response, src_ip, 0);
         }
     }
 

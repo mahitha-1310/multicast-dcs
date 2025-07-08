@@ -1,4 +1,3 @@
-#include "../common/bpf_defs.h"
 #include <linux/bpf.h>
 #include <linux/if_ether.h>
 #include <linux/ipv6.h>
@@ -8,6 +7,21 @@
 #include "../common/defs.h"
 #include "../common/constants.h"
 #include "../interface/mcds.h"
+
+// Define local maps for the test program (not pinned)
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, MAX_ENTRIES);
+    __type(key, struct ip_ifindex);
+    __type(value, __u64);
+} peer_list SEC(".maps");
+
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, MAX_IFACES);
+    __type(key, __u32);
+    __type(value, __u32);
+} iface_counter SEC(".maps");
 
 // TC worst-case test program
 SEC("tc")
@@ -48,41 +62,34 @@ int test_rp_router(struct __sk_buff *skb)
       .ip = ip6h->saddr,
       .ifindex = skb->ifindex};
 
-  // WORST CASE: Check if peer exists (work) but add anyway
+  // Test scenario: Always do read + write operations for consistent testing
   __u64 *existing_ts = bpf_map_lookup_elem(&peer_list, &key);
-
-  // Always add/update peer regardless of existence (worst case)
+  int is_existing_peer = (existing_ts != NULL);
+  
   __u64 ts = bpf_ktime_get_ns();
+  // Always update/replace peer with new timestamp (BPF_ANY allows both insert and update)
   int ret = bpf_map_update_elem(&peer_list, &key, &ts, BPF_ANY);
   if (ret < 0)
   {
-    // Send JOIN_DENIED response
-    struct in6_addr temp_addr = ip6h->saddr;
-    ip6h->saddr = ip6h->daddr;
-    ip6h->daddr = temp_addr;
-
-    if ((void *)(payload + sizeof(mcds_i)) <= data_end)
-    {
-      mcds_i *response = (mcds_i *)payload;
-      response->state = JOIN_DENIED;
-    }
-    return bpf_redirect(skb->ifindex, BPF_F_INGRESS);
+    // If map is full, just continue - in a real test scenario this tests
+    // the full capacity code path which is what we want to measure
+    // The read operation above already provided the test workload
   }
 
-  // Update interface counter (only if new peer for realistic counter)
-  if (!existing_ts)
+  // Update interface counter only if it's a new peer (not a replacement)
+  if (!is_existing_peer)
   {
     __u32 ifindex = skb->ifindex;
     __u32 *count = bpf_map_lookup_elem(&iface_counter, &ifindex);
     if (count)
     {
       __u32 new_count = *count + 1;
-      bpf_map_update_elem(&iface_counter, &ifindex, &new_count, BPF_ANY);
+      bpf_map_update_elem(&iface_counter, &ifindex, &new_count, BPF_EXIST);
     }
     else
     {
       __u32 new_count = 1;
-      bpf_map_update_elem(&iface_counter, &ifindex, &new_count, BPF_ANY);
+      bpf_map_update_elem(&iface_counter, &ifindex, &new_count, BPF_NOEXIST);
     }
   }
 

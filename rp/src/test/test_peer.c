@@ -9,6 +9,7 @@
 #include <netinet/ip6.h>
 #include <sys/select.h>
 #include <sys/time.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <errno.h>
 #include "../common/util.h"
@@ -30,26 +31,19 @@ double timespec_diff_ms(struct timespec *start, struct timespec *end)
   return (diff_sec * 1000.0) + (diff_nsec / 1000000.0);
 }
 
+int run_test(int num_joins, const char *rp_addr);
+
 int main(int argc, char *argv[])
 {
-  int sockfd;
-  int num_joins;
-
-  if (argc < 3)
+  if (argc < 2)
   {
-    fprintf(stderr, "Usage: %s <config_file> <num_joins>\n", argv[0]);
+    fprintf(stderr, "Usage: %s <config_file> [num_joins]\n", argv[0]);
+    fprintf(stderr, "Number of requets is not specified\n");
     return EXIT_FAILURE;
   }
 
   const char *config_file = argv[1];
-  num_joins = atoi(argv[2]);
-
-  if (num_joins <= 0 || num_joins > 1000000)
-  {
-    fprintf(stderr, "Error: num_joins must be between 1 and 1000000\n");
-    return EXIT_FAILURE;
-  }
-
+  
   const char *rp_addr = get_value_from_config(config_file, "RP_ADDRESS");
   if (!rp_addr)
   {
@@ -57,12 +51,62 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
 
+  if (argc >= 3)
+  {
+    // Single test with specified number
+    int num_joins = atoi(argv[2]);
+    if (num_joins <= 0 || num_joins > 1000000)
+    {
+      fprintf(stderr, "Error: num_joins must be between 1 and 1000000\n");
+      return EXIT_FAILURE;
+    }
+    return run_test(num_joins, rp_addr);
+  }
+  else
+  {
+    // Run standard test suite
+    int test_sizes[] = {10, 100, 1000, 10000, 100000, 1000000};
+    int num_tests = sizeof(test_sizes) / sizeof(test_sizes[0]);
+    
+    printf("Running performance test suite with RP_ADDRESS: %s\n", rp_addr);
+    printf("Test sizes: ");
+    for (int i = 0; i < num_tests; i++)
+    {
+      printf("%d%s", test_sizes[i], (i < num_tests - 1) ? ", " : "\n");
+    }
+    printf("\n");
+    
+    for (int i = 0; i < num_tests; i++)
+    {
+      printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_sizes[i]);
+      int result = run_test(test_sizes[i], rp_addr);
+      if (result != EXIT_SUCCESS)
+      {
+        fprintf(stderr, "Test failed with %d JOIN messages\n", test_sizes[i]);
+        return result;
+      }
+      if (i < num_tests - 1)
+      {
+        printf("Waiting 2 seconds before next test...\n\n");
+        sleep(2);
+      }
+    }
+    
+    printf("=== All tests completed successfully ===\n");
+    return EXIT_SUCCESS;
+  }
+}
+
+int run_test(int num_joins, const char *rp_addr)
+{
+  int sockfd;
+
   printf("Performance Test Configuration:\n");
   printf("  RP_ADDRESS: %s\n", rp_addr);
   printf("  Number of JOINs: %d\n", num_joins);
   printf("  IP_PORT: %d\n\n", IP_PORT);
 
-  sockfd = create_ipv6_raw_socket(IP_PORT);
+  sockfd = create_ipv6_raw_socket_test(IP_PORT);
   if (sockfd < 0)
   {
     return EXIT_FAILURE;
@@ -75,7 +119,6 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
 
-  // Allocate test tracking array
   join_test_t *tests = calloc(num_joins, sizeof(join_test_t));
   if (!tests)
   {
@@ -88,22 +131,20 @@ int main(int argc, char *argv[])
   struct timespec test_start, test_end;
   clock_gettime(CLOCK_MONOTONIC, &test_start);
 
-  // Send all JOIN messages
   for (int i = 0; i < num_joins; i++)
   {
     clock_gettime(CLOCK_MONOTONIC, &tests[i].send_time);
 
-    if (send_mcds_message(sockfd, &dest, JOIN, rp_addr) < 0)
+    if (send_mcds_message_test(sockfd, &dest, JOIN, rp_addr) < 0)
     {
       printf("Failed to send JOIN message %d\n", i + 1);
       continue;
     }
 
-    // Small delay to avoid overwhelming the receiver
-    // if (i % 100 == 99)
-    // {
-    //   usleep(1000); // 1ms delay every 100 messages
-    // }
+    // Small delay to avoid overwhelming the receiver if (i % 100 == 99)
+    {
+      usleep(3000); // 1ms delay every 100 messages
+    }
   }
 
   printf("Sent %d JOIN messages, waiting for replies...\n", num_joins);
@@ -154,7 +195,7 @@ int main(int argc, char *argv[])
 
       clock_gettime(CLOCK_MONOTONIC, &recv_time);
 
-      if (recv_mcds_message(sockfd, &msg, &src_addr, src_ip, sizeof(src_ip)) == 0)
+      if (recv_mcds_message_test(sockfd, &msg, &src_addr, src_ip, sizeof(src_ip)) == 0)
       {
         if (msg.state == JOIN_ACK && replies_received < num_joins)
         {
@@ -181,7 +222,50 @@ int main(int argc, char *argv[])
   clock_gettime(CLOCK_MONOTONIC, &test_end);
   double total_test_time = timespec_diff_ms(&test_start, &test_end);
 
-  // Calculate statistics
+  if (mkdir("results", 0755) != 0 && errno != EEXIST)
+  {
+    fprintf(stderr, "Warning: Could not create results directory\n");
+  }
+
+  time_t now = time(NULL);
+  struct tm *tm_now = localtime(&now);
+  char filename[256];
+  snprintf(filename, sizeof(filename),
+           "results/performance_test_%04d-%02d-%02d_%02d-%02d-%02d.txt",
+           tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+           tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
+
+  FILE *results_file = fopen(filename, "w");
+  if (results_file)
+  {
+    fprintf(results_file, "=== PERFORMANCE TEST RESULTS ===\n");
+    fprintf(results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
+            tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+            tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
+    fprintf(results_file, "RP Address: %s\n", rp_addr);
+    fprintf(results_file, "Total JOIN messages sent: %d\n", num_joins);
+    fprintf(results_file, "Total replies received: %d\n", replies_received);
+    fprintf(results_file, "Success rate: %.2f%%\n", (double)replies_received / num_joins * 100.0);
+    fprintf(results_file, "Total test time: %.2f ms\n", total_test_time);
+
+    if (replies_received > 0)
+    {
+      double mean_response_time = total_response_time / replies_received;
+      fprintf(results_file, "Mean response time: %.3f ms\n", mean_response_time);
+      fprintf(results_file, "Min response time: %.3f ms\n", min_time);
+      fprintf(results_file, "Max response time: %.3f ms\n", max_time);
+      fprintf(results_file, "Throughput: %.2f msgs/sec\n", replies_received / (total_test_time / 1000.0));
+    }
+
+    fprintf(results_file, "=================================\n");
+    fclose(results_file);
+    printf("Results written to: %s\n", filename);
+  }
+  else
+  {
+    fprintf(stderr, "Warning: Could not write results file: %s\n", filename);
+  }
+
   printf("\n=== PERFORMANCE TEST RESULTS ===\n");
   printf("Total JOIN messages sent: %d\n", num_joins);
   printf("Total replies received: %d\n", replies_received);

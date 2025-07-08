@@ -191,7 +191,7 @@ static inline void *keepalive_thread(void *arg)
       printf("Sending keep-alive to interface %d (multicast group %s)\n",
              ifindex, args->group_addr);
 
-      if (send_mcds_message(*(args->global_sockfd), &multicast_dest, args->keep_alive, args->group_addr) < 0)
+      if (send_mcds_message(*(args->global_sockfd), &multicast_dest, args->keep_alive, args->group_addr, 1) < 0)
       {
         printf("Failed to send keep-alive to interface %d\n", ifindex);
       }

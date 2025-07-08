@@ -20,12 +20,15 @@
  * @param protocol Protocol number (usually from config IP_PORT)
  * @return Socket file descriptor on success, -1 on failure
  */
-static inline int create_ipv6_raw_socket(int protocol)
+static inline int create_ipv6_raw_socket(int protocol, int verbose)
 {
     int sockfd = socket(AF_INET6, SOCK_RAW, protocol);
     if (sockfd < 0) {
         perror("Failed to create IPv6 raw socket");
         return -1;
+    }
+    if (verbose) {
+        printf("Created IPv6 raw socket with protocol %d\n", protocol);
     }
     return sockfd;
 }
@@ -75,7 +78,7 @@ static inline int is_ipv6(const char *ip_str)
  */
 static inline int mldv2_join_multicast_group(int sockfd, const char *group_addr, 
                                            unsigned int interface_index,
-                                           const char *src_addr)
+                                           const char *src_addr, int verbose)
 {
     struct ipv6_mreq mreq;
 
@@ -92,11 +95,13 @@ static inline int mldv2_join_multicast_group(int sockfd, const char *group_addr,
         return -1;
     }
 
-    if (src_addr) {
-        printf("Successfully joined multicast group: %s (interface %u) - filtering from source: %s\n", 
-               group_addr, interface_index, src_addr);
-    } else {
-        printf("Successfully joined multicast group: %s (interface %u)\n", group_addr, interface_index);
+    if (verbose) {
+        if (src_addr) {
+            printf("Successfully joined multicast group: %s (interface %u) - filtering from source: %s\n", 
+                   group_addr, interface_index, src_addr);
+        } else {
+            printf("Successfully joined multicast group: %s (interface %u)\n", group_addr, interface_index);
+        }
     }
     
     return 0;
@@ -110,7 +115,7 @@ static inline int mldv2_join_multicast_group(int sockfd, const char *group_addr,
  * @return 0 on success, -1 on failure
  */
 static inline int mldv2_leave_multicast_group(int sockfd, const char *group_addr, 
-                                            unsigned int interface_index)
+                                            unsigned int interface_index, int verbose)
 {
     struct ipv6_mreq mreq;
 
@@ -125,9 +130,32 @@ static inline int mldv2_leave_multicast_group(int sockfd, const char *group_addr
         return -1;
     }
 
-    printf("Successfully left multicast group: %s (interface %u)\n", group_addr, interface_index);
+    if (verbose) {
+        printf("Successfully left multicast group: %s (interface %u)\n", group_addr, interface_index);
+    }
     return 0;
 }
 
+
+// Convenience wrappers with default verbosity settings
+// For production/user programs - verbose by default
+#define create_ipv6_raw_socket_default(protocol) \
+    create_ipv6_raw_socket(protocol, 1)
+
+#define mldv2_join_multicast_group_default(sockfd, group_addr, interface_index, src_addr) \
+    mldv2_join_multicast_group(sockfd, group_addr, interface_index, src_addr, 1)
+
+#define mldv2_leave_multicast_group_default(sockfd, group_addr, interface_index) \
+    mldv2_leave_multicast_group(sockfd, group_addr, interface_index, 1)
+
+// For test programs - silent by default (no printf overhead)
+#define create_ipv6_raw_socket_test(protocol) \
+    create_ipv6_raw_socket(protocol, 0)
+
+#define mldv2_join_multicast_group_test(sockfd, group_addr, interface_index, src_addr) \
+    mldv2_join_multicast_group(sockfd, group_addr, interface_index, src_addr, 0)
+
+#define mldv2_leave_multicast_group_test(sockfd, group_addr, interface_index) \
+    mldv2_leave_multicast_group(sockfd, group_addr, interface_index, 0)
 
 #endif /* NETWORK_H */
