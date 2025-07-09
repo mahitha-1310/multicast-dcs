@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <errno.h>
+#include <pthread.h>
 #include "../common/util.h"
 #include "../common/network.h"
 #include "../common/constants.h"
@@ -22,7 +23,31 @@ typedef struct
 {
   struct timespec send_time;
   int replied;
+  int seq_num;
 } join_test_t;
+
+typedef struct
+{
+  int sockfd;
+  struct sockaddr_in6 *dest;
+  const char *rp_addr;
+  int num_joins;
+  join_test_t *tests;
+  int *send_complete;
+} send_thread_data_t;
+
+typedef struct
+{
+  int sockfd;
+  int num_joins;
+  join_test_t *tests;
+  int *replies_received;
+  double *total_response_time;
+  double *min_time;
+  double *max_time;
+  int *send_complete;
+  pthread_mutex_t *stats_mutex;
+} recv_thread_data_t;
 
 double timespec_diff_ms(struct timespec *start, struct timespec *end)
 {
@@ -32,6 +57,8 @@ double timespec_diff_ms(struct timespec *start, struct timespec *end)
 }
 
 int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type);
+void* send_thread(void* arg);
+void* recv_thread(void* arg);
 
 int main(int argc, char *argv[])
 {
@@ -156,6 +183,126 @@ int main(int argc, char *argv[])
   return EXIT_SUCCESS;
 }
 
+void* send_thread(void* arg)
+{
+  send_thread_data_t *data = (send_thread_data_t*)arg;
+  
+  printf("Starting to send %d JOIN messages...\n", data->num_joins);
+  
+  for (int i = 0; i < data->num_joins; i++)
+  {
+    clock_gettime(CLOCK_MONOTONIC, &data->tests[i].send_time);
+    data->tests[i].seq_num = i;
+    data->tests[i].replied = 0;
+
+    if (send_mcds_message_test(data->sockfd, data->dest, JOIN, data->rp_addr) < 0)
+    {
+      printf("Failed to send JOIN message %d\n", i + 1);
+      continue;
+    }
+
+    // Small delay between messages to avoid overwhelming the receiver
+    usleep(100); // 0.1ms delay per message
+  }
+  
+  printf("Finished sending %d JOIN messages\n", data->num_joins);
+  *data->send_complete = 1;
+  return NULL;
+}
+
+void* recv_thread(void* arg)
+{
+  recv_thread_data_t *data = (recv_thread_data_t*)arg;
+  
+  struct timespec timeout_start;
+  clock_gettime(CLOCK_MONOTONIC, &timeout_start);
+  
+  printf("Starting to receive replies...\n");
+  
+  while (*data->replies_received < data->num_joins)
+  {
+    fd_set readfds;
+    FD_ZERO(&readfds);
+    FD_SET(data->sockfd, &readfds);
+
+    struct timeval tv = {.tv_sec = 0, .tv_usec = 10000}; // 10ms timeout
+
+    int ret = select(data->sockfd + 1, &readfds, NULL, NULL, &tv);
+    if (ret < 0)
+    {
+      perror("select");
+      break;
+    }
+
+    if (ret == 0)
+    {
+      // Check overall timeout (10 seconds after sending is complete)
+      struct timespec now;
+      clock_gettime(CLOCK_MONOTONIC, &now);
+      if (*data->send_complete && timespec_diff_ms(&timeout_start, &now) > 10000.0)
+      {
+        printf("Timeout waiting for replies after 10 seconds\n");
+        break;
+      }
+      continue;
+    }
+
+    if (FD_ISSET(data->sockfd, &readfds))
+    {
+      struct sockaddr_in6 src_addr = {};
+      char src_ip[INET6_ADDRSTRLEN];
+      mcds_i msg;
+      struct timespec recv_time;
+
+      clock_gettime(CLOCK_MONOTONIC, &recv_time);
+
+      if (recv_mcds_message_test(data->sockfd, &msg, &src_addr, src_ip, sizeof(src_ip)) == 0)
+      {
+        if (msg.state == JOIN_ACK)
+        {
+          pthread_mutex_lock(data->stats_mutex);
+          
+          // Find the oldest unsent reply to match with this response
+          // This is a simplified approach - in a real system you'd want proper packet matching
+          int matched_idx = -1;
+          for (int i = 0; i < data->num_joins; i++)
+          {
+            if (!data->tests[i].replied)
+            {
+              matched_idx = i;
+              break;
+            }
+          }
+          
+          if (matched_idx >= 0)
+          {
+            double response_time = timespec_diff_ms(&data->tests[matched_idx].send_time, &recv_time);
+            data->tests[matched_idx].replied = 1;
+
+            *data->total_response_time += response_time;
+            if (response_time < *data->min_time)
+              *data->min_time = response_time;
+            if (response_time > *data->max_time)
+              *data->max_time = response_time;
+
+            (*data->replies_received)++;
+
+            if (*data->replies_received % 1000 == 0 || *data->replies_received == data->num_joins)
+            {
+              printf("Received %d/%d replies (last RTT: %.3f ms)\n", *data->replies_received, data->num_joins, response_time);
+            }
+          }
+          
+          pthread_mutex_unlock(data->stats_mutex);
+        }
+      }
+    }
+  }
+  
+  printf("Finished receiving replies\n");
+  return NULL;
+}
+
 int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type)
 {
   int sockfd;
@@ -187,95 +334,64 @@ int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char 
     return EXIT_FAILURE;
   }
 
-  printf("Starting performance test...\n");
+  printf("Starting performance test with separate send/receive threads...\n");
   struct timespec test_start, test_end;
   clock_gettime(CLOCK_MONOTONIC, &test_start);
 
-  for (int i = 0; i < num_joins; i++)
-  {
-    clock_gettime(CLOCK_MONOTONIC, &tests[i].send_time);
-
-    if (send_mcds_message_test(sockfd, &dest, JOIN, rp_addr) < 0)
-    {
-      printf("Failed to send JOIN message %d\n", i + 1);
-      continue;
-    }
-
-    // Realistic delay between each message to avoid overwhelming the receiver
-    usleep(1000); // 1ms delay per message
-  }
-
-  printf("Sent %d JOIN messages, waiting for replies...\n", num_joins);
-
-  // Wait for replies with timeout
+  // Thread synchronization variables
+  pthread_t send_tid, recv_tid;
+  pthread_mutex_t stats_mutex = PTHREAD_MUTEX_INITIALIZER;
+  int send_complete = 0;
   int replies_received = 0;
   double total_response_time = 0.0;
   double min_time = 999999.0;
   double max_time = 0.0;
 
-  struct timespec timeout_start;
-  clock_gettime(CLOCK_MONOTONIC, &timeout_start);
+  // Setup thread data
+  send_thread_data_t send_data = {
+    .sockfd = sockfd,
+    .dest = &dest,
+    .rp_addr = rp_addr,
+    .num_joins = num_joins,
+    .tests = tests,
+    .send_complete = &send_complete
+  };
 
-  while (replies_received < num_joins)
+  recv_thread_data_t recv_data = {
+    .sockfd = sockfd,
+    .num_joins = num_joins,
+    .tests = tests,
+    .replies_received = &replies_received,
+    .total_response_time = &total_response_time,
+    .min_time = &min_time,
+    .max_time = &max_time,
+    .send_complete = &send_complete,
+    .stats_mutex = &stats_mutex
+  };
+
+  // Start threads
+  if (pthread_create(&recv_tid, NULL, recv_thread, &recv_data) != 0)
   {
-    fd_set readfds;
-    FD_ZERO(&readfds);
-    FD_SET(sockfd, &readfds);
-
-    struct timeval tv = {.tv_sec = 0, .tv_usec = 10000}; // 10ms timeout
-
-    int ret = select(sockfd + 1, &readfds, NULL, NULL, &tv);
-    if (ret < 0)
-    {
-      perror("select");
-      break;
-    }
-
-    if (ret == 0)
-    {
-      // Check overall timeout (5 seconds)
-      struct timespec now;
-      clock_gettime(CLOCK_MONOTONIC, &now);
-      if (timespec_diff_ms(&timeout_start, &now) > 5000.0)
-      {
-        printf("Timeout waiting for replies after 5 seconds\n");
-        break;
-      }
-      continue;
-    }
-
-    if (FD_ISSET(sockfd, &readfds))
-    {
-      struct sockaddr_in6 src_addr = {};
-      char src_ip[INET6_ADDRSTRLEN];
-      mcds_i msg;
-      struct timespec recv_time;
-
-      clock_gettime(CLOCK_MONOTONIC, &recv_time);
-
-      if (recv_mcds_message_test(sockfd, &msg, &src_addr, src_ip, sizeof(src_ip)) == 0)
-      {
-        if (msg.state == JOIN_ACK && replies_received < num_joins)
-        {
-          double response_time = timespec_diff_ms(&tests[replies_received].send_time, &recv_time);
-          tests[replies_received].replied = 1;
-
-          total_response_time += response_time;
-          if (response_time < min_time)
-            min_time = response_time;
-          if (response_time > max_time)
-            max_time = response_time;
-
-          replies_received++;
-
-          if (replies_received % 1000 == 0 || replies_received == num_joins)
-          {
-            printf("Received %d/%d replies\n", replies_received, num_joins);
-          }
-        }
-      }
-    }
+    fprintf(stderr, "Failed to create receive thread\n");
+    free(tests);
+    close(sockfd);
+    return EXIT_FAILURE;
   }
+
+  if (pthread_create(&send_tid, NULL, send_thread, &send_data) != 0)
+  {
+    fprintf(stderr, "Failed to create send thread\n");
+    pthread_cancel(recv_tid);
+    free(tests);
+    close(sockfd);
+    return EXIT_FAILURE;
+  }
+
+  // Wait for threads to complete
+  pthread_join(send_tid, NULL);
+  pthread_join(recv_tid, NULL);
+  
+  pthread_mutex_destroy(&stats_mutex);
 
   clock_gettime(CLOCK_MONOTONIC, &test_end);
   double total_test_time = timespec_diff_ms(&test_start, &test_end);
