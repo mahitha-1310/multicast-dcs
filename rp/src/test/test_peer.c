@@ -201,8 +201,8 @@ void* send_thread(void* arg)
       continue;
     }
 
-    // Small delay between messages to avoid overwhelming the receiver
-    usleep(100); // 0.1ms delay per message
+    // Realistic delay between messages to simulate real scenario
+    usleep(1000); // 1ms delay per message
   }
   
   printf("Finished sending %d JOIN messages\n", data->num_joins);
@@ -262,20 +262,11 @@ void* recv_thread(void* arg)
         {
           pthread_mutex_lock(data->stats_mutex);
           
-          // Find the oldest unsent reply to match with this response
-          // This is a simplified approach - in a real system you'd want proper packet matching
-          int matched_idx = -1;
-          for (int i = 0; i < data->num_joins; i++)
+          // Since RP processes requests in sequence and responses are in order,
+          // match this response to the next expected reply
+          if (*data->replies_received < data->num_joins)
           {
-            if (!data->tests[i].replied)
-            {
-              matched_idx = i;
-              break;
-            }
-          }
-          
-          if (matched_idx >= 0)
-          {
+            int matched_idx = *data->replies_received;
             double response_time = timespec_diff_ms(&data->tests[matched_idx].send_time, &recv_time);
             data->tests[matched_idx].replied = 1;
 
