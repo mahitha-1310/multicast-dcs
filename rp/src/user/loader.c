@@ -151,13 +151,35 @@ static int load_xdp_program(const char *prog_path, const char *section_name, cha
             continue;
         }
 
-        if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) < 0)
+        int attached = 0;
+        const char *mode_name = NULL;
+        
+        // Try hardware offload first
+        if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_HW_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
         {
-            printf("Failed to attach XDP program to interface %s\n", interfaces[i]);
+            attached = 1;
+            mode_name = "hardware";
+        }
+        // Try native mode
+        else if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_DRV_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
+        {
+            attached = 1;
+            mode_name = "native";
+        }
+        // Fall back to generic mode
+        else if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_SKB_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
+        {
+            attached = 1;
+            mode_name = "generic";
+        }
+        
+        if (!attached)
+        {
+            printf("Failed to attach XDP program to interface %s in any mode\n", interfaces[i]);
             continue;
         }
 
-        printf("XDP program attached to interface %s\n", interfaces[i]);
+        printf("XDP program attached to interface %s in %s mode\n", interfaces[i], mode_name);
         attached_count++;
     }
 

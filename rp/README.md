@@ -1,5 +1,35 @@
 # MDCS
 
+## System Requirements
+
+### Operating System
+- **Linux** only
+
+### Kernel Requirements
+- **Minimum Kernel Version**: 5.8+ (for full eBPF feature support)
+- **Recommended**: Linux 5.15+ or 6.x for optimal eBPF performance
+- **Required Kernel Features**:
+  - CONFIG_BPF=y
+  - CONFIG_BPF_SYSCALL=y  
+  - CONFIG_BPF_JIT=y
+  - CONFIG_HAVE_EBPF_JIT=y
+  - CONFIG_BPF_EVENTS=y
+  - CONFIG_NET_CLS_BPF=y (for TC programs)
+  - CONFIG_NET_ACT_BPF=y (for TC programs)
+  - CONFIG_XDP_SOCKETS=y (for XDP programs)
+
+### Verify Kernel Support
+```sh
+# Check kernel version
+uname -r
+
+# Verify eBPF support
+zgrep CONFIG_BPF /proc/config.gz | grep -v "^#"
+
+# Check if bpf syscall is available
+ls /sys/kernel/debug/tracing/available_filter_functions | grep bpf
+```
+
 ## Dependencies
 
 ### libbpf

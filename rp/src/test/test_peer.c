@@ -52,97 +52,108 @@ int main(int argc, char *argv[])
   }
 
   const char *test_type = "US";
-  if (argc >= 4)
-  {
-    test_type = argv[3];
-    if (strcmp(test_type, "XDP") != 0 && strcmp(test_type, "TC") != 0 && strcmp(test_type, "US") != 0)
-    {
-      fprintf(stderr, "Error: test_type must be XDP, TC, or US\n");
-      return EXIT_FAILURE;
-    }
-  }
-
+  
   if (argc >= 3)
   {
-    int num_joins = atoi(argv[2]);
-    if (num_joins <= 0 || num_joins > 1000000)
+    // Check if argv[2] is a test type (XDP, TC, US) or a number
+    if (strcmp(argv[2], "XDP") == 0 || strcmp(argv[2], "TC") == 0 || strcmp(argv[2], "US") == 0)
     {
-      fprintf(stderr, "Error: num_joins must be between 1 and 1000000\n");
-      return EXIT_FAILURE;
+      // argv[2] is a test type, run full test suite
+      test_type = argv[2];
+      // Fall through to test suite execution
     }
-    return run_test(num_joins, rp_addr, NULL, test_type);
+    else
+    {
+      // argv[2] is a number, check for optional test type in argv[3]
+      int num_joins = atoi(argv[2]);
+      if (num_joins <= 0 || num_joins > 1000000)
+      {
+        fprintf(stderr, "Error: num_joins must be between 1 and 1000000\n");
+        return EXIT_FAILURE;
+      }
+      
+      if (argc >= 4)
+      {
+        test_type = argv[3];
+        if (strcmp(test_type, "XDP") != 0 && strcmp(test_type, "TC") != 0 && strcmp(test_type, "US") != 0)
+        {
+          fprintf(stderr, "Error: test_type must be XDP, TC, or US\n");
+          return EXIT_FAILURE;
+        }
+      }
+      
+      return run_test(num_joins, rp_addr, NULL, test_type);
+    }
   }
-  else
+  
+  // Run standard test suite - write all results to one file
+  // int test_sizes[] = {10, 100, 1000, 10000, 100000, 1000000};
+  int test_sizes[] = {10, 100, 1000, 10000, 100000};
+  int num_tests = sizeof(test_sizes) / sizeof(test_sizes[0]);
+
+  printf("Running performance test suite with RP_ADDRESS: %s\n", rp_addr);
+  printf("Test sizes: ");
+  for (int i = 0; i < num_tests; i++)
   {
-    // Run standard test suite - write all results to one file
-    // int test_sizes[] = {10, 100, 1000, 10000, 100000, 1000000};
-    int test_sizes[] = {10, 100, 1000, 10000, 100000};
-    int num_tests = sizeof(test_sizes) / sizeof(test_sizes[0]);
-
-    printf("Running performance test suite with RP_ADDRESS: %s\n", rp_addr);
-    printf("Test sizes: ");
-    for (int i = 0; i < num_tests; i++)
-    {
-      printf("%d%s", test_sizes[i], (i < num_tests - 1) ? ", " : "\n");
-    }
-    printf("\n");
-
-    if (mkdir("results", 0755) != 0 && errno != EEXIST)
-    {
-      fprintf(stderr, "Warning: Could not create results directory\n");
-    }
-
-    time_t now = time(NULL);
-    struct tm *tm_now = localtime(&now);
-    char filename[256];
-    snprintf(filename, sizeof(filename),
-             "results/performance_test_%04d-%02d-%02d_%02d-%02d-%02d_%s.txt",
-             tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-             tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, test_type);
-
-    FILE *suite_results_file = fopen(filename, "w");
-    if (!suite_results_file)
-    {
-      fprintf(stderr, "Error: Could not create results file: %s\n", filename);
-      return EXIT_FAILURE;
-    }
-
-    fprintf(suite_results_file, "=== PERFORMANCE TEST SUITE RESULTS ===\n");
-    fprintf(suite_results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
-            tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-            tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
-    fprintf(suite_results_file, "RP Address: %s\n", rp_addr);
-    fprintf(suite_results_file, "Test Type: %s\n", test_type);
-    fprintf(suite_results_file, "Test Sizes: ");
-    for (int i = 0; i < num_tests; i++)
-    {
-      fprintf(suite_results_file, "%d%s", test_sizes[i], (i < num_tests - 1) ? ", " : "\n");
-    }
-    fprintf(suite_results_file, "\n");
-
-    for (int i = 0; i < num_tests; i++)
-    {
-      printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_sizes[i]);
-      int result = run_test(test_sizes[i], rp_addr, suite_results_file, test_type);
-      if (result != EXIT_SUCCESS)
-      {
-        fprintf(stderr, "Test failed with %d JOIN messages\n", test_sizes[i]);
-        fclose(suite_results_file);
-        return result;
-      }
-      if (i < num_tests - 1)
-      {
-        printf("Waiting 2 seconds before next test...\n\n");
-        sleep(2);
-      }
-    }
-
-    fprintf(suite_results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
-    fclose(suite_results_file);
-    printf("=== All tests completed successfully ===\n");
-    printf("Results written to: %s\n", filename);
-    return EXIT_SUCCESS;
+    printf("%d%s", test_sizes[i], (i < num_tests - 1) ? ", " : "\n");
   }
+  printf("\n");
+
+  if (mkdir("results", 0755) != 0 && errno != EEXIST)
+  {
+    fprintf(stderr, "Warning: Could not create results directory\n");
+  }
+
+  time_t now = time(NULL);
+  struct tm *tm_now = localtime(&now);
+  char filename[256];
+  snprintf(filename, sizeof(filename),
+           "results/performance_test_%04d-%02d-%02d_%02d-%02d-%02d_%s.txt",
+           tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+           tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, test_type);
+
+  FILE *suite_results_file = fopen(filename, "w");
+  if (!suite_results_file)
+  {
+    fprintf(stderr, "Error: Could not create results file: %s\n", filename);
+    return EXIT_FAILURE;
+  }
+
+  fprintf(suite_results_file, "=== PERFORMANCE TEST SUITE RESULTS ===\n");
+  fprintf(suite_results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
+          tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+          tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
+  fprintf(suite_results_file, "RP Address: %s\n", rp_addr);
+  fprintf(suite_results_file, "Test Type: %s\n", test_type);
+  fprintf(suite_results_file, "Test Sizes: ");
+  for (int i = 0; i < num_tests; i++)
+  {
+    fprintf(suite_results_file, "%d%s", test_sizes[i], (i < num_tests - 1) ? ", " : "\n");
+  }
+  fprintf(suite_results_file, "\n");
+
+  for (int i = 0; i < num_tests; i++)
+  {
+    printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_sizes[i]);
+    int result = run_test(test_sizes[i], rp_addr, suite_results_file, test_type);
+    if (result != EXIT_SUCCESS)
+    {
+      fprintf(stderr, "Test failed with %d JOIN messages\n", test_sizes[i]);
+      fclose(suite_results_file);
+      return result;
+    }
+    if (i < num_tests - 1)
+    {
+      printf("Waiting 2 seconds before next test...\n\n");
+      sleep(2);
+    }
+  }
+
+  fprintf(suite_results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
+  fclose(suite_results_file);
+  printf("=== All tests completed successfully ===\n");
+  printf("Results written to: %s\n", filename);
+  return EXIT_SUCCESS;
 }
 
 int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type)
