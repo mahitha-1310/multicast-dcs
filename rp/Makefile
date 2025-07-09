@@ -9,13 +9,13 @@ BUILD_DIR = build
 LOADER_DIR = loader
 
 LIBBPF_DIR = libbpf/src
-LIBBPF_INSTALL_DIR = /usr/lib64
-LIBBPF_HEADERS = /usr/include
+LIBBPF_INSTALL_DIR = $(LIBBPF_DIR)
+LIBBPF_HEADERS = $(LIBBPF_DIR)
 
 CC = clang
 BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra
 CFLAGS = -Wall -Wextra -O2 -g -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(LIBBPF_HEADERS)
-LDFLAGS = -L$(LIBBPF_INSTALL_DIR) -lelf -lbpf
+LDFLAGS = $(LIBBPF_INSTALL_DIR)/libbpf.a -lelf -lz
 
 TC_PROG = $(BUILD_DIR)/tc_rp.o
 TC_RPA_PROG = $(BUILD_DIR)/tc_rpa.o
@@ -63,16 +63,15 @@ dependencies: install_libbpf
 
 .PHONY: install_libbpf
 install_libbpf:
-	@echo "Checking libbpf installation..."
-	@if [ ! -f "$(LIBBPF_HEADERS)/bpf/libbpf.h" ] || [ ! -f "$(LIBBPF_INSTALL_DIR)/libbpf.so" ]; then \
+	@echo "Building project libbpf..."
+	@if [ ! -f "$(LIBBPF_HEADERS)/libbpf.a" ]; then \
 		echo "Installing libbpf..."; \
 		rm -rf libbpf; \
 		git clone --depth=1 --branch v1.5.0 https://github.com/libbpf/libbpf.git; \
-		cd libbpf/src && make && sudo make install DESTDIR=/ PREFIX=/usr; \
-		sudo ldconfig; \
-		echo "libbpf installed successfully."; \
+		cd libbpf/src && make; \
+		echo "libbpf built successfully."; \
 	else \
-		echo "libbpf already installed."; \
+		echo "libbpf already built."; \
 	fi
 
 
