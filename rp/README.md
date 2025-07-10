@@ -161,6 +161,9 @@ make test
 ```sh
 ./build/test_peer peer.conf 1000 XDP
 # Tests with 1000 JOIN messages against XDP program
+
+./build/test_peer peer.conf 1000 XDP 5
+# Tests with 1000 JOIN messages against XDP program with 5ms delay between requests
 ```
 
 **Automatic test suite (recommended):**
@@ -217,6 +220,7 @@ sudo ./build/loader loader.test.conf
 - **Edge case testing**: Tests full peer list capacity scenarios
 - **Always return JOIN_ACK**: Eliminates variability from JOIN_DENIED responses
 - **Realistic replacement logic**: Tests peer replacement when already exists
+- **Configurable delay**: Customizable delay between requests (default: 1ms)
 
 **Test vs Production behavior:**
 - **Production**: Rejects duplicate peers with JOIN_DENIED

@@ -34,6 +34,7 @@ typedef struct
   int num_joins;
   join_test_t *tests;
   int *send_complete;
+  int delay_ms;
 } send_thread_data_t;
 
 typedef struct
@@ -56,7 +57,7 @@ double timespec_diff_ms(struct timespec *start, struct timespec *end)
   return (diff_sec * 1000.0) + (diff_nsec / 1000000.0);
 }
 
-int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type);
+int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms);
 void* send_thread(void* arg);
 void* recv_thread(void* arg);
 
@@ -64,8 +65,9 @@ int main(int argc, char *argv[])
 {
   if (argc < 2)
   {
-    fprintf(stderr, "Usage: %s <config_file> [num_joins] [test_type]\n", argv[0]);
+    fprintf(stderr, "Usage: %s <config_file> [num_joins] [test_type] [delay_ms]\n", argv[0]);
     fprintf(stderr, "test_type: XDP, TC, or US (default: US)\n");
+    fprintf(stderr, "delay_ms: delay in milliseconds between requests (default: 1)\n");
     return EXIT_FAILURE;
   }
 
@@ -79,6 +81,7 @@ int main(int argc, char *argv[])
   }
 
   const char *test_type = "US";
+  int delay_ms = 1; // Default delay in milliseconds
   
   if (argc >= 3)
   {
@@ -91,7 +94,7 @@ int main(int argc, char *argv[])
     }
     else
     {
-      // argv[2] is a number, check for optional test type in argv[3]
+      // argv[2] is a number, check for optional test type in argv[3] and delay in argv[4]
       int num_joins = atoi(argv[2]);
       if (num_joins <= 0 || num_joins > 1000000)
       {
@@ -109,7 +112,17 @@ int main(int argc, char *argv[])
         }
       }
       
-      return run_test(num_joins, rp_addr, NULL, test_type);
+      if (argc >= 5)
+      {
+        delay_ms = atoi(argv[4]);
+        if (delay_ms < 0)
+        {
+          fprintf(stderr, "Error: delay_ms must be non-negative\n");
+          return EXIT_FAILURE;
+        }
+      }
+      
+      return run_test(num_joins, rp_addr, NULL, test_type, delay_ms);
     }
   }
   
@@ -162,7 +175,7 @@ int main(int argc, char *argv[])
   for (int i = 0; i < num_tests; i++)
   {
     printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_sizes[i]);
-    int result = run_test(test_sizes[i], rp_addr, suite_results_file, test_type);
+    int result = run_test(test_sizes[i], rp_addr, suite_results_file, test_type, delay_ms);
     if (result != EXIT_SUCCESS)
     {
       fprintf(stderr, "Test failed with %d JOIN messages\n", test_sizes[i]);
@@ -201,8 +214,11 @@ void* send_thread(void* arg)
       continue;
     }
 
-    // Realistic delay between messages to simulate real scenario
-    usleep(1000); // 1ms delay per message
+    // User-configurable delay between messages
+    if (data->delay_ms > 0)
+    {
+      usleep(data->delay_ms * 1000); // Convert ms to microseconds
+    }
   }
   
   printf("Finished sending %d JOIN messages\n", data->num_joins);
@@ -294,7 +310,7 @@ void* recv_thread(void* arg)
   return NULL;
 }
 
-int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type)
+int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms)
 {
   int sockfd;
   int is_suite_test = (results_file != NULL);
@@ -302,6 +318,7 @@ int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char 
   printf("Performance Test Configuration:\n");
   printf("  RP_ADDRESS: %s\n", rp_addr);
   printf("  Number of JOINs: %d\n", num_joins);
+  printf("  Delay between requests: %d ms\n", delay_ms);
   printf("  IP_PORT: %d\n\n", IP_PORT);
 
   sockfd = create_ipv6_raw_socket_test(IP_PORT);
@@ -345,7 +362,8 @@ int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char 
     .rp_addr = rp_addr,
     .num_joins = num_joins,
     .tests = tests,
-    .send_complete = &send_complete
+    .send_complete = &send_complete,
+    .delay_ms = delay_ms
   };
 
   recv_thread_data_t recv_data = {
