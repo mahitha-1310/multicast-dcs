@@ -67,7 +67,7 @@ int main(int argc, char *argv[])
   {
     fprintf(stderr, "Usage: %s <config_file> [num_joins] [test_type] [delay_ms]\n", argv[0]);
     fprintf(stderr, "test_type: XDP, TC, or US (default: US)\n");
-    fprintf(stderr, "delay_ms: delay in milliseconds between requests (default: 1)\n");
+    fprintf(stderr, "delay_ms: delay in milliseconds between requests (default: 0)\n");
     return EXIT_FAILURE;
   }
 
@@ -81,7 +81,7 @@ int main(int argc, char *argv[])
   }
 
   const char *test_type = "US";
-  int delay_ms = 1; // Default delay in milliseconds
+  int delay_ms = 0; // Default: no delay between requests
   
   if (argc >= 3)
   {
