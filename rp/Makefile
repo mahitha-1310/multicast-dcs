@@ -68,6 +68,7 @@ install_libbpf:
 		echo "Installing libbpf..."; \
 		rm -rf libbpf; \
 		git clone --depth=1 --branch v1.5.0 https://github.com/libbpf/libbpf.git; \
+		rm -rf libbpf/.git; \
 		cd libbpf/src && make && make install_headers PREFIX=../; \
 		echo "libbpf built successfully."; \
 	else \
