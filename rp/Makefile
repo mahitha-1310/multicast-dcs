@@ -10,11 +10,11 @@ LOADER_DIR = loader
 
 LIBBPF_DIR = libbpf/src
 LIBBPF_INSTALL_DIR = $(LIBBPF_DIR)
-LIBBPF_HEADERS = $(LIBBPF_DIR)
+LIBBPF_HEADERS = $(LIBBPF_DIR)/../include
 
 CC = clang
 BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra
-CFLAGS = -Wall -Wextra -O2 -g -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(LIBBPF_HEADERS)
+CFLAGS = -Wall -Wextra -O2 -g -I$(LIBBPF_HEADERS) -I$(COMMON_DIR) -I$(INTERFACE_DIR)
 LDFLAGS = $(LIBBPF_INSTALL_DIR)/libbpf.a -lelf -lz
 
 TC_PROG = $(BUILD_DIR)/tc_rp.o
@@ -64,11 +64,11 @@ dependencies: install_libbpf
 .PHONY: install_libbpf
 install_libbpf:
 	@echo "Building project libbpf..."
-	@if [ ! -f "$(LIBBPF_HEADERS)/libbpf.a" ]; then \
+	@if [ ! -f "$(LIBBPF_INSTALL_DIR)/libbpf.a" ]; then \
 		echo "Installing libbpf..."; \
 		rm -rf libbpf; \
 		git clone --depth=1 --branch v1.5.0 https://github.com/libbpf/libbpf.git; \
-		cd libbpf/src && make; \
+		cd libbpf/src && make && make install_headers PREFIX=../; \
 		echo "libbpf built successfully."; \
 	else \
 		echo "libbpf already built."; \
@@ -176,15 +176,14 @@ clean:
 	@echo "Cleaning build artifacts..."
 	rm -rf $(BUILD_DIR)
 
-.PHONY: distclean
-distclean: clean
-	@echo "Cleaning all generated files..."
-	rm -rf libbpf
-
 .PHONY: clean-deps
 clean-deps:
 	@echo "Cleaning dependency source directories..."
 	rm -rf libbpf
+
+.PHONY: distclean
+distclean: clean clean-deps
+	@echo "Full clean completed."
 
 .PHONY: help
 help:

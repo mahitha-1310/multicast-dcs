@@ -210,25 +210,25 @@ static inline char **get_list_from_config(const char *filename, const char *key)
 // Convenience wrappers with default verbosity settings
 // For production/user programs - verbose by default
 #define send_mcds_message_default(sockfd, dest, state, dest_label) \
-    send_mcds_message(sockfd, dest, state, dest_label, 1)
+  send_mcds_message(sockfd, dest, state, dest_label, 1)
 
 #define recv_mcds_message_default(sockfd, out_msg, out_src, out_ip, ip_buf_len) \
-    recv_mcds_message(sockfd, out_msg, out_src, out_ip, ip_buf_len, 1)
+  recv_mcds_message(sockfd, out_msg, out_src, out_ip, ip_buf_len, 1)
 
 #define create_bpf_hash_map_default(map_name, key_size, value_size, max_entries, pin_path) \
-    create_bpf_hash_map(map_name, key_size, value_size, max_entries, pin_path, 1)
+  create_bpf_hash_map(map_name, key_size, value_size, max_entries, pin_path, 1)
 
 // For test programs - silent by default (no printf overhead)
 #define send_mcds_message_test(sockfd, dest, state, dest_label) \
-    send_mcds_message(sockfd, dest, state, dest_label, 0)
+  send_mcds_message(sockfd, dest, state, dest_label, 0)
 
 #define recv_mcds_message_test(sockfd, out_msg, out_src, out_ip, ip_buf_len) \
-    recv_mcds_message(sockfd, out_msg, out_src, out_ip, ip_buf_len, 0)
+  recv_mcds_message(sockfd, out_msg, out_src, out_ip, ip_buf_len, 0)
 
 #define create_ipv6_raw_socket_test(protocol) \
-    create_ipv6_raw_socket(protocol, 0)
+  create_ipv6_raw_socket(protocol, 0)
 
 #define create_bpf_hash_map_test(map_name, key_size, value_size, max_entries, pin_path) \
-    create_bpf_hash_map(map_name, key_size, value_size, max_entries, pin_path, 0)
+  create_bpf_hash_map(map_name, key_size, value_size, max_entries, pin_path, 0)
 
 #endif
