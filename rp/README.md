@@ -106,6 +106,9 @@ make xdp
 sudo ./build/loader loader.conf
 # Edit loader.conf: PROGRAM_TYPE=XDP, PROG_PATH=build/xdp_rp.o
 
+# Or load to specific interfaces with hardware offload
+# Edit loader.conf: PROGRAM_TYPE=XDP, PROG_PATH=build/xdp_rp.o, OFFLOAD_INTERFACES=eth0,eth1, OFFLOAD_MODE=HW
+
 sudo ./build/rp rp.conf
 
 sudo ./build/rpa rpa.conf
@@ -133,6 +136,9 @@ make tc
 # Load TC program attaches to all interface ingress points
 sudo ./build/loader loader.conf
 # Edit loader.conf: PROGRAM_TYPE=TC, PROG_PATH=build/tc_rp.o
+
+# Or load to specific interfaces on egress
+# Edit loader.conf: PROGRAM_TYPE=TC, PROG_PATH=build/tc_rp.o, OFFLOAD_INTERFACES=veth0, TC_DIRECTION=egress
 
 sudo ./build/rp rp.conf
 
@@ -240,6 +246,68 @@ sudo ./build/loader loader.test.conf
 - **Userspace**: Full protocol processing in userspace, easier debugging
 - **XDP**: Fastest path, processes packets at driver level before kernel
 - **TC**: Processes packets at TC ingress after some kernel processing
+
+## Loader Configuration Options
+
+The loader supports advanced configuration options for interface targeting and offload modes:
+
+### Interface Selection
+- **`OFFLOAD_INTERFACES`**: Comma-separated list of specific interfaces to attach to
+  - Example: `OFFLOAD_INTERFACES=eth0` or `OFFLOAD_INTERFACES=eth0,eth1,veth0`
+  - If not specified, attaches to all available interfaces (default behavior)
+
+### XDP Offload Modes
+- **`OFFLOAD_MODE`**: Controls XDP attachment mode
+  - `generic`: Force generic/SKB mode (software, compatible with all interfaces)
+  - `native`: Force native/driver mode (hardware-accelerated, requires driver support)
+  - `HW`: Force hardware offload mode (requires SmartNIC support)
+  - If not specified, tries hardware → native → generic automatically
+
+### TC Direction
+- **`TC_DIRECTION`**: Controls TC attachment point
+  - `ingress`: Attach to ingress (incoming packets) - default
+  - `egress`: Attach to egress (outgoing packets)
+
+### Configuration Examples
+
+**Hardware offload on specific physical interfaces:**
+```
+PROGRAM_TYPE=XDP
+PROG_PATH=build/xdp_rp.o
+OFFLOAD_INTERFACES=eth0,eth1
+OFFLOAD_MODE=HW
+```
+
+**Generic XDP on virtual interfaces:**
+```
+PROGRAM_TYPE=XDP
+PROG_PATH=build/xdp_rp.o
+OFFLOAD_INTERFACES=veth0,veth1
+OFFLOAD_MODE=generic
+```
+
+**TC on egress for specific interface:**
+```
+PROGRAM_TYPE=TC
+PROG_PATH=build/tc_rp.o
+OFFLOAD_INTERFACES=br0
+TC_DIRECTION=egress
+```
+
+**NetNamespace deployment:**
+```
+# Physical interface with hardware offload (host namespace)
+PROGRAM_TYPE=XDP
+PROG_PATH=build/xdp_rp.o
+OFFLOAD_INTERFACES=eth0
+OFFLOAD_MODE=HW
+
+# Virtual interface with TC (inside netns)
+PROGRAM_TYPE=TC
+PROG_PATH=build/tc_rp.o
+OFFLOAD_INTERFACES=veth0
+TC_DIRECTION=ingress
+```
 
 ## Utilities
 

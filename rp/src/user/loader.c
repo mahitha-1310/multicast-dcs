@@ -74,6 +74,31 @@ static char **get_all_interfaces(void)
     return interfaces;
 }
 
+static char **get_target_interfaces(const char *config_file)
+{
+    char **offload_interfaces = get_list_from_config(config_file, "OFFLOAD_INTERFACES");
+    
+    if (offload_interfaces && offload_interfaces[0])
+    {
+        printf("Using configured interfaces: ");
+        for (int i = 0; offload_interfaces[i] != NULL; i++)
+            printf("%s%s", offload_interfaces[i], offload_interfaces[i + 1] ? ", " : "");
+        printf("\n");
+        return offload_interfaces;
+    }
+    
+    char **all_interfaces = get_all_interfaces();
+    if (all_interfaces && all_interfaces[0])
+    {
+        printf("Using all available interfaces: ");
+        for (int i = 0; all_interfaces[i] != NULL; i++)
+            printf("%s%s", all_interfaces[i], all_interfaces[i + 1] ? ", " : "");
+        printf("\n");
+    }
+    
+    return all_interfaces;
+}
+
 static int validate_config_values(const char *prog_path)
 {
     if (!prog_path || strlen(prog_path) == 0)
@@ -129,7 +154,7 @@ static int load_and_find_program(const char *prog_path, const char *section_name
     return 0;
 }
 
-static int load_xdp_program(const char *prog_path, const char *section_name, char **interfaces)
+static int load_xdp_program(const char *prog_path, const char *section_name, char **interfaces, const char *offload_mode)
 {
     if (load_and_find_program(prog_path, section_name) < 0)
         return -1;
@@ -154,28 +179,59 @@ static int load_xdp_program(const char *prog_path, const char *section_name, cha
         int attached = 0;
         const char *mode_name = NULL;
         
-        // Try hardware offload first
-        if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_HW_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
+        if (offload_mode && strcmp(offload_mode, "HW") == 0)
         {
-            attached = 1;
-            mode_name = "hardware";
+            // Try hardware offload only
+            if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_HW_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
+            {
+                attached = 1;
+                mode_name = "hardware";
+            }
         }
-        // Try native mode
-        else if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_DRV_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
+        else if (offload_mode && strcmp(offload_mode, "native") == 0)
         {
-            attached = 1;
-            mode_name = "native";
+            // Try native mode only
+            if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_DRV_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
+            {
+                attached = 1;
+                mode_name = "native";
+            }
         }
-        // Fall back to generic mode
-        else if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_SKB_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
+        else if (offload_mode && strcmp(offload_mode, "generic") == 0)
         {
-            attached = 1;
-            mode_name = "generic";
+            // Try generic mode only
+            if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_SKB_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
+            {
+                attached = 1;
+                mode_name = "generic";
+            }
+        }
+        else
+        {
+            // Auto mode - try hardware, then native, then generic
+            if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_HW_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
+            {
+                attached = 1;
+                mode_name = "hardware";
+            }
+            else if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_DRV_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
+            {
+                attached = 1;
+                mode_name = "native";
+            }
+            else if (bpf_xdp_attach(ifindex, prog_fd, XDP_FLAGS_SKB_MODE | XDP_FLAGS_UPDATE_IF_NOEXIST, NULL) == 0)
+            {
+                attached = 1;
+                mode_name = "generic";
+            }
         }
         
         if (!attached)
         {
-            printf("Failed to attach XDP program to interface %s in any mode\n", interfaces[i]);
+            if (offload_mode)
+                printf("Failed to attach XDP program to interface %s in %s mode\n", interfaces[i], offload_mode);
+            else
+                printf("Failed to attach XDP program to interface %s in any mode\n", interfaces[i]);
             continue;
         }
 
@@ -193,7 +249,7 @@ static int load_xdp_program(const char *prog_path, const char *section_name, cha
     return 0;
 }
 
-static int load_tc_program(const char *prog_path, const char *section_name, char **interfaces)
+static int load_tc_program(const char *prog_path, const char *section_name, char **interfaces, const char *tc_direction)
 {
     if (load_and_find_program(prog_path, section_name) < 0)
         return -1;
@@ -203,6 +259,16 @@ static int load_tc_program(const char *prog_path, const char *section_name, char
     {
         fprintf(stderr, "Failed to get TC program file descriptor\n");
         return -1;
+    }
+
+    // Determine attach point - default to ingress
+    enum bpf_tc_attach_point attach_point = BPF_TC_INGRESS;
+    const char *direction_name = "ingress";
+    
+    if (tc_direction && strcmp(tc_direction, "egress") == 0)
+    {
+        attach_point = BPF_TC_EGRESS;
+        direction_name = "egress";
     }
 
     int attached_count = 0;
@@ -215,8 +281,8 @@ static int load_tc_program(const char *prog_path, const char *section_name, char
             continue;
         }
 
-        // Create TC clsact qdisc and attach to ingress
-        LIBBPF_OPTS(bpf_tc_hook, hook, .ifindex = ifindex, .attach_point = BPF_TC_INGRESS);
+        // Create TC clsact qdisc and attach to specified direction
+        LIBBPF_OPTS(bpf_tc_hook, hook, .ifindex = ifindex, .attach_point = attach_point);
         LIBBPF_OPTS(bpf_tc_opts, opts, .handle = 1, .priority = 1, .prog_fd = prog_fd);
 
         // Create clsact qdisc (ignore if exists)
@@ -227,15 +293,15 @@ static int load_tc_program(const char *prog_path, const char *section_name, char
             continue;
         }
 
-        // Attach TC program to ingress
+        // Attach TC program to specified direction
         ret = bpf_tc_attach(&hook, &opts);
         if (ret)
         {
-            printf("Failed to attach TC program to interface %s ingress: %s\n", interfaces[i], strerror(-ret));
+            printf("Failed to attach TC program to interface %s %s: %s\n", interfaces[i], direction_name, strerror(-ret));
             continue;
         }
 
-        printf("TC program attached to interface %s ingress\n", interfaces[i]);
+        printf("TC program attached to interface %s %s\n", interfaces[i], direction_name);
         attached_count++;
     }
 
@@ -245,7 +311,7 @@ static int load_tc_program(const char *prog_path, const char *section_name, char
         return -1;
     }
 
-    printf("TC program attached to %d interface(s) ingress\n", attached_count);
+    printf("TC program attached to %d interface(s) %s\n", attached_count, direction_name);
     return 0;
 }
 
@@ -261,6 +327,8 @@ int main(int argc, char *argv[])
     char *program_type = get_value_from_config(config_file, "PROGRAM_TYPE");
     char *prog_path = get_value_from_config(config_file, "PROG_PATH");
     char *section = get_value_from_config(config_file, "SECTION");
+    char *offload_mode = get_value_from_config(config_file, "OFFLOAD_MODE");
+    char *tc_direction = get_value_from_config(config_file, "TC_DIRECTION");
 
     if (validate_config_values(prog_path) < 0)
         return 1;
@@ -268,62 +336,43 @@ int main(int argc, char *argv[])
     printf("Configuration loaded:\n");
     printf("  Program Type: %s\n", program_type ? program_type : "TC (default)");
     printf("  Program Path: %s\n", prog_path);
+    if (section) printf("  Section: %s\n", section);
 
     int is_xdp = (program_type && strcmp(program_type, "XDP") == 0);
     int result = 0;
 
-    if (is_xdp)
+    char **interfaces = get_target_interfaces(config_file);
+    if (!interfaces || !interfaces[0])
     {
-        printf("Loading XDP to all available interfaces\n");
-
-        char **interfaces = get_all_interfaces();
-        if (!interfaces || !interfaces[0])
-        {
-            fprintf(stderr, "No active network interfaces found\n");
-            result = -1;
-        }
-        else
-        {
-            printf("Found interfaces: ");
-            for (int i = 0; interfaces[i] != NULL; i++)
-                printf("%s%s", interfaces[i], interfaces[i + 1] ? ", " : "");
-            printf("\n");
-
-            result = load_xdp_program(prog_path, section, interfaces);
-
-            for (int i = 0; interfaces[i] != NULL; i++)
-                free(interfaces[i]);
-            free(interfaces);
-        }
+        fprintf(stderr, "No network interfaces found or configured\n");
+        result = -1;
     }
     else
     {
-        printf("Loading TC program and attaching to all interfaces ingress\n");
-        
-        char **interfaces = get_all_interfaces();
-        if (!interfaces || !interfaces[0])
+        if (is_xdp)
         {
-            fprintf(stderr, "No active network interfaces found\n");
-            result = -1;
+            printf("Loading XDP program\n");
+            if (offload_mode) printf("  Offload Mode: %s\n", offload_mode);
+            result = load_xdp_program(prog_path, section, interfaces, offload_mode);
         }
         else
         {
-            printf("Found interfaces: ");
-            for (int i = 0; interfaces[i] != NULL; i++)
-                printf("%s%s", interfaces[i], interfaces[i + 1] ? ", " : "");
-            printf("\n");
-
-            result = load_tc_program(prog_path, section, interfaces);
-
-            for (int i = 0; interfaces[i] != NULL; i++)
-                free(interfaces[i]);
-            free(interfaces);
+            const char *direction = tc_direction ? tc_direction : "ingress";
+            printf("Loading TC program\n");
+            printf("  Direction: %s\n", direction);
+            result = load_tc_program(prog_path, section, interfaces, tc_direction);
         }
+
+        for (int i = 0; interfaces[i] != NULL; i++)
+            free(interfaces[i]);
+        free(interfaces);
     }
 
     if (prog_path) free(prog_path);
     if (section) free(section);
     if (program_type) free(program_type);
+    if (offload_mode) free(offload_mode);
+    if (tc_direction) free(tc_direction);
 
     if (result < 0)
         cleanup_and_exit(1);
