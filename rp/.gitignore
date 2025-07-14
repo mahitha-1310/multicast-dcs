@@ -4,3 +4,4 @@
 /xdp_tools/
 /.vscode/
 /results/
+*.test.conf

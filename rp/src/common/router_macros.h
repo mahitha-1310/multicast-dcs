@@ -253,6 +253,13 @@ static inline int send_xdp_response(struct xdp_md *ctx, MCDS_T response_type)
     if ((void *)(ip6h + 1) > data_end)
         return XDP_DROP;
 
+    // Swap Ethernet MAC addresses
+    unsigned char temp_mac[ETH_ALEN];
+    __builtin_memcpy(temp_mac, eth->h_dest, ETH_ALEN);
+    __builtin_memcpy(eth->h_dest, eth->h_source, ETH_ALEN);
+    __builtin_memcpy(eth->h_source, temp_mac, ETH_ALEN);
+    
+    // Swap IPv6 addresses
     struct in6_addr temp_addr = ip6h->saddr;
     ip6h->saddr = ip6h->daddr;
     ip6h->daddr = temp_addr;
@@ -268,8 +275,17 @@ static inline int send_xdp_response(struct xdp_md *ctx, MCDS_T response_type)
 
 static inline int send_tc_response(struct __sk_buff *skb, struct ipv6hdr *ip6h, MCDS_T response_type)
 {
+    void *data = (void *)(long)skb->data;
     void *data_end = (void *)(long)skb->data_end;
-
+    struct ethhdr *eth = data;
+    
+    // Swap Ethernet MAC addresses
+    unsigned char temp_mac[ETH_ALEN];
+    __builtin_memcpy(temp_mac, eth->h_dest, ETH_ALEN);
+    __builtin_memcpy(eth->h_dest, eth->h_source, ETH_ALEN);
+    __builtin_memcpy(eth->h_source, temp_mac, ETH_ALEN);
+    
+    // Swap IPv6 addresses
     struct in6_addr temp_addr = ip6h->saddr;
     ip6h->saddr = ip6h->daddr;
     ip6h->daddr = temp_addr;
