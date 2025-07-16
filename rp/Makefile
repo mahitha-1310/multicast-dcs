@@ -32,6 +32,7 @@ TEST_RP = $(BUILD_DIR)/test_rp
 TEST_XDP_RP = $(BUILD_DIR)/test_xdp_rp.o
 TEST_TC_RP = $(BUILD_DIR)/test_tc_rp.o
 TEST_PEER_SEQ = $(BUILD_DIR)/test_peer_seq
+TEST_RP_SEQ = $(BUILD_DIR)/test_rp_seq
 TEST_XDP_RP_SEQ = $(BUILD_DIR)/test_xdp_rp_seq.o
 TEST_TC_RP_SEQ = $(BUILD_DIR)/test_tc_rp_seq.o
 
@@ -50,6 +51,7 @@ TEST_RP_SOURCES = $(TEST_DIR)/test_rp.c
 TEST_XDP_RP_SOURCES = $(TEST_DIR)/test_xdp_rp.c
 TEST_TC_RP_SOURCES = $(TEST_DIR)/test_tc_rp.c
 TEST_PEER_SEQ_SOURCES = $(TEST_DIR)/test_peer_seq.c $(TEST_DIR)/test_utils.c
+TEST_RP_SEQ_SOURCES = $(TEST_DIR)/test_rp_seq.c $(TEST_DIR)/test_utils.c
 TEST_XDP_RP_SEQ_SOURCES = $(TEST_DIR)/test_xdp_rp_seq.c
 TEST_TC_RP_SEQ_SOURCES = $(TEST_DIR)/test_tc_rp_seq.c
 COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h)
@@ -145,6 +147,10 @@ $(TEST_PEER_SEQ): $(TEST_PEER_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) depe
 	@echo "Building test_peer_seq: $@"
 	$(CC) $(CFLAGS) $(TEST_PEER_SEQ_SOURCES) -o $@ $(LDFLAGS) -lm -pthread
 
+$(TEST_RP_SEQ): $(TEST_RP_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
+	@echo "Building test_rp_seq: $@"
+	$(CC) $(CFLAGS) $(TEST_RP_SEQ_SOURCES) -o $@ $(LDFLAGS) -lm
+
 $(TEST_XDP_RP_SEQ): $(TEST_XDP_RP_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 	@echo "Building test XDP sequence program: $@"
 	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(TEST_DIR) -c $(TEST_XDP_RP_SEQ_SOURCES) -o $@
@@ -190,9 +196,10 @@ test: $(TEST_PEER) $(TEST_RP) $(TEST_XDP_RP) $(TEST_TC_RP) $(LOADER)
 	@echo "  $(LOADER) - BPF program loader"
 
 .PHONY: test-seq
-test-seq: $(TEST_PEER_SEQ) $(TEST_XDP_RP_SEQ) $(TEST_TC_RP_SEQ) $(LOADER)
+test-seq: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_XDP_RP_SEQ) $(TEST_TC_RP_SEQ) $(LOADER)
 	@echo "Sequence test programs built successfully in $(BUILD_DIR)/"
 	@echo "  $(TEST_PEER_SEQ) - Performance test client with sequence tracking"
+	@echo "  $(TEST_RP_SEQ) - Userspace RP with sequence support"
 	@echo "  $(TEST_XDP_RP_SEQ) - XDP BPF RP with sequence support"
 	@echo "  $(TEST_TC_RP_SEQ) - TC BPF RP with sequence support"
 	@echo "  $(LOADER) - BPF program loader"
