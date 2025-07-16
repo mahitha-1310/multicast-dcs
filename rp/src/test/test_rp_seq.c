@@ -1,6 +1,8 @@
 #include "include/test_common.h"
 #include "include/mcds_test.h"
 #include "include/test_utils.h"
+#include <errno.h>
+#include <time.h>
 
 DEFINE_PARTICIPANT_TYPE(peer_t)
 
@@ -31,20 +33,27 @@ int recv_mcds_test_message(int sockfd, mcds_test *msg, struct sockaddr_in6 *src_
     
     if (bytes_received < 0)
     {
+        if (errno != EAGAIN && errno != EWOULDBLOCK)
+        {
+            perror("recvfrom failed");
+        }
         return -1;
     }
     
     if (bytes_received != sizeof(*msg))
     {
+        printf("Expected %zu bytes, got %zd bytes\n", sizeof(*msg), bytes_received);
         return -1;
     }
     
     // Convert address to string
     if (inet_ntop(AF_INET6, &src_addr->sin6_addr, src_ip, src_ip_len) == NULL)
     {
+        perror("inet_ntop failed");
         return -1;
     }
     
+    printf("Received message: state=%d, seq=%u from %s\n", msg->state, msg->sequence, src_ip);
     return 0;
 }
 
