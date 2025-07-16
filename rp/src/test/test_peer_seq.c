@@ -118,12 +118,25 @@ int main(int argc, char *argv[])
         fprintf(stderr, "Error: Could not create results file: %s\n", filename);
         return EXIT_FAILURE;
       }
-
-      printf("Results will be written to: %s\n", filename);
-
+      
+      fprintf(results_file, "=== PERFORMANCE TEST SUITE RESULTS (SEQUENCE TRACKING) ===\n");
+      fprintf(results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
+              tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+              tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
+      fprintf(results_file, "RP Address: %s\n", rp_addr);
+      fprintf(results_file, "Test Type: %s\n", test_type);
       // Test different scenarios
       int test_counts[] = {10, 100, 1000, 10000, 100000};
       int num_tests = sizeof(test_counts) / sizeof(test_counts[0]);
+      
+      fprintf(results_file, "Test Sizes: ");
+      for (int i = 0; i < num_tests; i++)
+      {
+        fprintf(results_file, "%d%s", test_counts[i], (i < num_tests - 1) ? ", " : "\n");
+      }
+      fprintf(results_file, "\n");
+
+      printf("Results will be written to: %s\n", filename);
 
       for (int i = 0; i < num_tests; i++)
       {
@@ -136,6 +149,7 @@ int main(int argc, char *argv[])
         }
       }
 
+      fprintf(results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
       fclose(results_file);
       printf("Test results saved to %s\n", filename);
       return EXIT_SUCCESS;
@@ -238,6 +252,7 @@ int main(int argc, char *argv[])
     }
   }
 
+  fprintf(results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
   fclose(results_file);
   printf("Test results saved to %s\n", filename);
   return EXIT_SUCCESS;
@@ -334,12 +349,35 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
 
   if (results_file)
   {
-    fprintf(results_file, "%s,%d,%d,%.2f,%.2f,%.2f,%.2f\n",
-            test_type, num_joins, replies_received,
-            (double)replies_received / num_joins * 100.0,
-            replies_received > 0 ? total_response_time / replies_received : 0.0,
-            min_time == DBL_MAX ? 0.0 : min_time,
-            max_time);
+    fprintf(results_file, "--- Test with %d JOIN messages ---\n", num_joins);
+    fprintf(results_file, "Total JOIN messages sent: %d\n", num_joins);
+    fprintf(results_file, "Total replies received: %d\n", replies_received);
+    fprintf(results_file, "Success rate: %.2f%%\n", (double)replies_received / num_joins * 100.0);
+    
+    if (replies_received > 0)
+    {
+      fprintf(results_file, "Mean response time: %.3f ms\n", total_response_time / replies_received);
+      fprintf(results_file, "Min response time: %.3f ms\n", min_time == DBL_MAX ? 0.0 : min_time);
+      fprintf(results_file, "Max response time: %.3f ms\n", max_time);
+    }
+    
+    // Add sequence statistics to file
+    fprintf(results_file, "Sequence Statistics:\n");
+    fprintf(results_file, "  Total sent: %lu\n", stats.total_sent);
+    fprintf(results_file, "  Total received: %lu\n", stats.total_received);
+    fprintf(results_file, "  Loss rate: %.2f%%\n", 
+           stats.total_sent > 0 ? 
+           ((double)(stats.total_sent - stats.total_received) / stats.total_sent) * 100.0 : 0.0);
+    
+    if (stats.total_received > 0)
+    {
+      fprintf(results_file, "  Average RTT: %.2f μs\n", 
+             (double)stats.total_rtt_ns / stats.total_received / 1000.0);
+      fprintf(results_file, "  Min RTT: %.2f μs\n", (double)stats.min_rtt_ns / 1000.0);
+      fprintf(results_file, "  Max RTT: %.2f μs\n", (double)stats.max_rtt_ns / 1000.0);
+    }
+    
+    fprintf(results_file, "\n");
   }
 
   free(tests);
