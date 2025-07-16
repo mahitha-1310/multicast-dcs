@@ -365,6 +365,7 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
     fprintf(results_file, "Total JOIN messages sent: %d\n", num_joins);
     fprintf(results_file, "Total replies received: %d\n", replies_received);
     fprintf(results_file, "Success rate: %.2f%%\n", (double)replies_received / num_joins * 100.0);
+    fprintf(results_file, "Delay between requests: %d ms\n", delay_ms);
     
     if (replies_received > 0)
     {
