@@ -122,13 +122,18 @@ int main(int argc, char *argv[])
       printf("Results will be written to: %s\n", filename);
 
       // Test different scenarios
-      int test_counts[] = {1, 10, 100, 1000, 10000, 100000};
+      int test_counts[] = {10, 100, 1000, 10000, 100000};
       int num_tests = sizeof(test_counts) / sizeof(test_counts[0]);
 
       for (int i = 0; i < num_tests; i++)
       {
-        printf("Testing %d joins with sequence tracking...\n", test_counts[i]);
+        printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_counts[i]);
         run_test_seq(test_counts[i], rp_addr, results_file, test_type, delay_ms);
+        if (i < num_tests - 1)
+        {
+          printf("Waiting 2 seconds before next test...\n\n");
+          sleep(2);
+        }
       }
 
       fclose(results_file);
@@ -219,13 +224,18 @@ int main(int argc, char *argv[])
 
   printf("Results will be written to: %s\n", filename);
 
-  int test_counts[] = {1, 10, 100, 1000};
+  int test_counts[] = {10, 100, 1000, 10000, 100000};
   int num_tests = sizeof(test_counts) / sizeof(test_counts[0]);
 
   for (int i = 0; i < num_tests; i++)
   {
-    printf("Testing %d joins with sequence tracking...\n", test_counts[i]);
+    printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_counts[i]);
     run_test_seq(test_counts[i], rp_addr, results_file, test_type, delay_ms);
+    if (i < num_tests - 1)
+    {
+      printf("Waiting 2 seconds before next test...\n\n");
+      sleep(2);
+    }
   }
 
   fclose(results_file);
