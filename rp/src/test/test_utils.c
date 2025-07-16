@@ -33,9 +33,11 @@ void init_sequence_stats(sequence_stats *stats) {
 }
 
 void update_sequence_stats(sequence_stats *stats, uint32_t sent_seq, uint32_t recv_seq, uint64_t rtt_ns) {
-    stats->total_sent++;
-    
-    if (recv_seq > 0) {
+    if (recv_seq == 0) {
+        // This is a send operation
+        stats->total_sent++;
+    } else {
+        // This is a receive operation
         stats->total_received++;
         stats->total_rtt_ns += rtt_ns;
         
