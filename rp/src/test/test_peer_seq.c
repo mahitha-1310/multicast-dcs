@@ -270,6 +270,20 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
     perror("Socket creation failed");
     return EXIT_FAILURE;
   }
+  
+  // Increase socket send buffer size
+  int send_buffer_size = 1024 * 1024;  // 1MB
+  if (setsockopt(sockfd, SOL_SOCKET, SO_SNDBUF, &send_buffer_size, sizeof(send_buffer_size)) < 0)
+  {
+    perror("Failed to set send buffer size");
+  }
+  
+  // Increase socket receive buffer size
+  int recv_buffer_size = 1024 * 1024;  // 1MB
+  if (setsockopt(sockfd, SOL_SOCKET, SO_RCVBUF, &recv_buffer_size, sizeof(recv_buffer_size)) < 0)
+  {
+    perror("Failed to set receive buffer size");
+  }
 
   // Setup destination address
   memset(&dest_addr, 0, sizeof(dest_addr));
@@ -345,8 +359,6 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
     printf("Max response time: %.2f ms\n", max_time);
   }
 
-  print_sequence_stats(&stats);
-
   if (results_file)
   {
     fprintf(results_file, "--- Test with %d JOIN messages ---\n", num_joins);
@@ -361,21 +373,6 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
       fprintf(results_file, "Max response time: %.3f ms\n", max_time);
     }
     
-    // Add sequence statistics to file
-    fprintf(results_file, "Sequence Statistics:\n");
-    fprintf(results_file, "  Total sent: %lu\n", stats.total_sent);
-    fprintf(results_file, "  Total received: %lu\n", stats.total_received);
-    fprintf(results_file, "  Loss rate: %.2f%%\n", 
-           stats.total_sent > 0 ? 
-           ((double)(stats.total_sent - stats.total_received) / stats.total_sent) * 100.0 : 0.0);
-    
-    if (stats.total_received > 0)
-    {
-      fprintf(results_file, "  Average RTT: %.2f μs\n", 
-             (double)stats.total_rtt_ns / stats.total_received / 1000.0);
-      fprintf(results_file, "  Min RTT: %.2f μs\n", (double)stats.min_rtt_ns / 1000.0);
-      fprintf(results_file, "  Max RTT: %.2f μs\n", (double)stats.max_rtt_ns / 1000.0);
-    }
     
     fprintf(results_file, "\n");
   }
@@ -409,9 +406,6 @@ void *send_thread_seq(void *arg)
       continue;
     }
 
-    pthread_mutex_lock(data->stats_mutex);
-    update_sequence_stats(data->stats, data->tests[i].seq_num, 0, 0);
-    pthread_mutex_unlock(data->stats_mutex);
 
     if (data->delay_ms > 0)
     {
@@ -474,7 +468,6 @@ void *recv_thread_seq(void *arg)
           clock_gettime(CLOCK_MONOTONIC, &recv_time);
 
           double response_time = timespec_diff_ms(&data->tests[index].send_time, &recv_time);
-          uint64_t rtt_ns = timespec_to_ns(&recv_time) - data->tests[index].timestamp;
 
           data->tests[index].replied = 1;
           (*data->replies_received)++;
@@ -485,9 +478,6 @@ void *recv_thread_seq(void *arg)
           if (response_time > *data->max_time)
             *data->max_time = response_time;
 
-          pthread_mutex_lock(data->stats_mutex);
-          update_sequence_stats(data->stats, packet.sequence, packet.sequence, rtt_ns);
-          pthread_mutex_unlock(data->stats_mutex);
         }
       }
     }
