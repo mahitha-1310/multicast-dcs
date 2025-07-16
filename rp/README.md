@@ -21,33 +21,9 @@
 ### Verify Kernel Support
 ```sh
 # Check kernel version
+# At least version 5 needed
 uname -r
-
-# Verify eBPF support
-zgrep CONFIG_BPF /proc/config.gz | grep -v "^#"
-
-# Check if bpf syscall is available
-ls /sys/kernel/debug/tracing/available_filter_functions | grep bpf
 ```
-
-## Dependencies
-
-### libbpf
-The Makefile automatically installs libbpf, but you can install manually:
-
-```sh
-git clone --branch v1.5.0 https://github.com/libbpf/libbpf.git
-cd libbpf/src
-make
-sudo make install
-```
-
-Verify installation:
-```sh
-ls /usr/lib64/libbpf.*
-ls /usr/include/bpf
-```
-
 ## Build System
 
 The project supports multiple build configurations:
