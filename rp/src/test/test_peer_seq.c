@@ -77,6 +77,7 @@ int main(int argc, char *argv[])
   if (argc < 2)
   {
     fprintf(stderr, "Usage: %s <config_file> [num_joins] [test_type] [delay_ms]\n", argv[0]);
+    fprintf(stderr, "       %s <config_file> [test_type] [delay_ms]  (for test suite)\n", argv[0]);
     fprintf(stderr, "test_type: XDP, TC, or US (default: US)\n");
     fprintf(stderr, "delay_ms: delay in milliseconds between requests (default: 0)\n");
     return EXIT_FAILURE;
@@ -99,8 +100,20 @@ int main(int argc, char *argv[])
     if (strcmp(argv[2], "XDP") == 0 || strcmp(argv[2], "TC") == 0 || strcmp(argv[2], "US") == 0)
     {
       test_type = argv[2];
+      
+      // Check for delay parameter for test suite
+      if (argc >= 4)
+      {
+        delay_ms = atoi(argv[3]);
+        if (delay_ms < 0)
+        {
+          fprintf(stderr, "Invalid delay: %d ms\n", delay_ms);
+          return EXIT_FAILURE;
+        }
+      }
+      
       // Run predefined test suite
-      printf("Running sequence-tracked test suite for %s\n", test_type);
+      printf("Running sequence-tracked test suite for %s with %d ms delay\n", test_type, delay_ms);
 
       mkdir("results", 0755);
 
