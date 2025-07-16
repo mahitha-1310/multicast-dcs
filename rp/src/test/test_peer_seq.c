@@ -283,20 +283,6 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
     perror("Socket creation failed");
     return EXIT_FAILURE;
   }
-  
-  // Increase socket send buffer size
-  int send_buffer_size = 1024 * 1024;  // 1MB
-  if (setsockopt(sockfd, SOL_SOCKET, SO_SNDBUF, &send_buffer_size, sizeof(send_buffer_size)) < 0)
-  {
-    perror("Failed to set send buffer size");
-  }
-  
-  // Increase socket receive buffer size
-  int recv_buffer_size = 1024 * 1024;  // 1MB
-  if (setsockopt(sockfd, SOL_SOCKET, SO_RCVBUF, &recv_buffer_size, sizeof(recv_buffer_size)) < 0)
-  {
-    perror("Failed to set receive buffer size");
-  }
 
   // Setup destination address
   memset(&dest_addr, 0, sizeof(dest_addr));
