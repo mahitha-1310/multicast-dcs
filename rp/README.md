@@ -35,6 +35,7 @@ The project supports multiple build configurations:
 - **`make tc`**: Build TC eBPF components
 - **`make all`**: Build all components
 - **`make test`**: Build performance test programs
+- **`make test-seq`**: Build sequence tracking test programs
 - **`make clean`**: Remove build artifacts
 
 ## Versions and Usage
@@ -210,6 +211,36 @@ sudo ./build/loader loader.test.conf
 **Test vs Production behavior:**
 - **Production**: Rejects duplicate peers with JOIN_DENIED
 - **Test**: Always accepts and replaces peers with JOIN_ACK for consistent testing
+
+### Sequence Tracking Test Programs
+
+**Enhanced test programs with sequence tracking:**
+- **`build/test_peer_seq`**: Performance test client with sequence number tracking
+- **`build/test_tc_rp_seq.o`**: TC eBPF program with sequence support
+- **`build/test_xdp_rp_seq.o`**: XDP eBPF program with sequence support
+
+**Usage:**
+```sh
+# Build sequence tracking test programs
+make test-seq
+
+# Run sequence tracking test with TC
+sudo ./build/loader loader.test.conf  # Load test_tc_rp_seq.o
+./build/test_peer_seq peer.conf TC
+
+# Run with XDP
+sudo ./build/loader loader.test.conf  # Load test_xdp_rp_seq.o
+./build/test_peer_seq peer.conf XDP
+
+# Run with userspace
+./build/test_peer_seq peer.conf US
+```
+
+**Sequence tracking features:**
+- **Request-response matching**: Each packet has a unique sequence number
+- **RTT measurement**: Precise round-trip time calculations
+- **Loss detection**: Identifies missing responses
+- **Detailed statistics**: Min/max/average RTT, packet loss rate, sequence gaps
 
 ## Protocol Details
 

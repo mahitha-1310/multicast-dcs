@@ -8,7 +8,9 @@ sudo apt install clang llvm libelf-dev libpcap-dev gcc-multilib build-essential 
 
 sudo apt install linux-tools-$(uname -r) -y
 
-sudo apt install linux-headers-$(uname -r) -y 
+sudo apt install linux-headers-$(uname -r) -y
+
+sudo apt install libbpf-dev
 
 sudo apt install linux-tools-common linux-tools-generic -y 
 

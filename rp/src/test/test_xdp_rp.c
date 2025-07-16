@@ -96,6 +96,13 @@ int test_rp_router(struct xdp_md *ctx)
   }
 
   // Send JOIN_ACK response
+  // Swap Ethernet MAC addresses
+  unsigned char temp_mac[ETH_ALEN];
+  __builtin_memcpy(temp_mac, eth->h_dest, ETH_ALEN);
+  __builtin_memcpy(eth->h_dest, eth->h_source, ETH_ALEN);
+  __builtin_memcpy(eth->h_source, temp_mac, ETH_ALEN);
+  
+  // Swap IPv6 addresses
   struct in6_addr temp_addr = ip6h->saddr;
   ip6h->saddr = ip6h->daddr;
   ip6h->daddr = temp_addr;
