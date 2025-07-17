@@ -51,8 +51,6 @@ cleanup() {
         sudo ip netns del peer$i 2>/dev/null || true
         sudo ip link del veth$i 2>/dev/null || true
     done
-    # Remove the route to physical interface
-    sudo ip -6 route del ${BASE_NET}::$(($START_IP))/120 dev eth0 2>/dev/null || true
 }
 
 trap cleanup EXIT
@@ -80,10 +78,6 @@ for i in $(seq 1 $NUM_PEERS); do
     
     sudo ip netns exec peer$i ip -6 route add default via ${BASE_NET}::$(($START_IP + $i))
     
-    # Add specific route to RP address through the host
-    echo "Adding route to RP $RP_ADDRESS via ${BASE_NET}::$(($START_IP + $i)) in peer$i"
-    sudo ip netns exec peer$i ip -6 route add $RP_ADDRESS/128 via ${BASE_NET}::$(($START_IP + $i)) || echo "Failed to add route in peer$i"
-    
     # Test connectivity from namespace
     echo "Testing connectivity from peer$i to RP..."
     sudo ip netns exec peer$i ping6 -c 1 -W 2 $RP_ADDRESS > /dev/null 2>&1 && echo "✓ Connectivity OK" || echo "✗ No connectivity"
@@ -99,10 +93,11 @@ for i in $(seq 1 $NUM_PEERS); do
     sudo ip -6 route add ${BASE_NET}::$(($START_IP + $i + 1))/128 dev veth$i
 done
 
-# Add route to connect virtual network to physical network
-# This allows namespace traffic to reach the physical network (and internet)
-echo "Connecting virtual network to physical interface..."
-sudo ip -6 route add ${BASE_NET}::$(($START_IP))/120 dev eth0 || echo "Route may already exist"
+# The routing should work with just:
+# 1. Namespace default routes (already set above)
+# 2. Host specific routes to each namespace (already set above)  
+# 3. Host default route to internet (already exists)
+# No additional routes needed - the existing setup should handle the traffic flow
 
 # Create synchronization mechanism
 SYNC_PIPE="/tmp/peer_sync_$$"
