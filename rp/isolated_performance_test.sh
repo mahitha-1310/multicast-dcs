@@ -81,7 +81,7 @@ for i in $(seq 1 $NUM_PEERS); do
         # Wait for sync signal
         read sync < $SYNC_PIPE
         # Start test immediately after signal
-        ./test_peer_seq peer.conf $PEER_ARGS > $RESULTS_DIR/peer$i.log 2>&1
+        ./test_peer peer.conf $PEER_ARGS > $RESULTS_DIR/peer$i.log 2>&1
     " &
 done
 
