@@ -4,7 +4,7 @@ NUM_PEERS=${1:-3}
 TEST_MODE=${2:-"US"} 
 NUM_REQUESTS=${3:-""}  # Optional: number of requests per peer
 BASE_NET="2a01:4f9:c013:cf48"  # Use your actual network prefix: For my certain use case !
-START_IP=1000000  # Conservative approach: Use 1 million+ to avoid conflicts
+START_IP=1000  # Use simpler numbers to avoid conflicts with existing ::1
                   # IPv6 /64 subnet has 18 quintillion addresses, so this is very safe
 
 case "$TEST_MODE" in
@@ -51,19 +51,19 @@ for i in $(seq 1 $NUM_PEERS); do
     sudo ip link set veth$i-peer netns peer$i
     
     sudo ip link set veth$i up
-    sudo ip -6 addr add ${BASE_NET}::$(printf "%x" $(($START_IP + $i)))/127 dev veth$i
+    sudo ip -6 addr add ${BASE_NET}::$(($START_IP + $i))/127 dev veth$i
     
     sudo ip netns exec peer$i ip link set lo up
     sudo ip netns exec peer$i ip link set veth$i-peer up
-    sudo ip netns exec peer$i ip -6 addr add ${BASE_NET}::$(printf "%x" $(($START_IP + $i + 1)))/127 dev veth$i-peer
-    sudo ip netns exec peer$i ip -6 route add default via ${BASE_NET}::$(printf "%x" $(($START_IP + $i)))
+    sudo ip netns exec peer$i ip -6 addr add ${BASE_NET}::$(($START_IP + $i + 1))/127 dev veth$i-peer
+    sudo ip netns exec peer$i ip -6 route add default via ${BASE_NET}::$(($START_IP + $i))
     
-    echo "Peer$i: ${BASE_NET}::$(printf "%x" $(($START_IP + $i + 1)))"
+    echo "Peer$i: ${BASE_NET}::$(($START_IP + $i + 1))"
 done
 
 # Add routes on host for each peer network
 for i in $(seq 1 $NUM_PEERS); do
-    sudo ip -6 route add ${BASE_NET}::$(printf "%x" $(($START_IP + $i + 1)))/128 dev veth$i
+    sudo ip -6 route add ${BASE_NET}::$(($START_IP + $i + 1))/128 dev veth$i
 done
 
 # Create synchronization mechanism
