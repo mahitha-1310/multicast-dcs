@@ -80,6 +80,9 @@ for i in $(seq 1 $NUM_PEERS); do
     echo "Peer$i: ${BASE_NET}::$(($START_IP + $i + 1))"
 done
 
+# Enable IPv6 forwarding on host to route packets from namespaces
+sudo sysctl -w net.ipv6.conf.all.forwarding=1 > /dev/null
+
 # Add routes on host for each peer network
 for i in $(seq 1 $NUM_PEERS); do
     sudo ip -6 route add ${BASE_NET}::$(($START_IP + $i + 1))/128 dev veth$i
