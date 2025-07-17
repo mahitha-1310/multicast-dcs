@@ -85,6 +85,16 @@ int main(int argc, char *argv[])
   int delay_ms = 0; // Default: no delay between requests
   int no_file_output = 0; // Default: enable file output
   
+  // Check for --no-file flag at any position
+  for (int i = 1; i < argc; i++)
+  {
+    if (strcmp(argv[i], "--no-file") == 0)
+    {
+      no_file_output = 1;
+      break;
+    }
+  }
+  
   if (argc >= 3)
   {
     // Check if argv[2] is a test type (XDP, TC, US) or a number
@@ -93,15 +103,6 @@ int main(int argc, char *argv[])
       // argv[2] is a test type, run full test suite
       test_type = argv[2];
       
-      // Check for --no-file flag in test suite mode
-      for (int i = 3; i < argc; i++)
-      {
-        if (strcmp(argv[i], "--no-file") == 0)
-        {
-          no_file_output = 1;
-          break;
-        }
-      }
       // Fall through to test suite execution
     }
     else
@@ -134,15 +135,6 @@ int main(int argc, char *argv[])
         }
       }
       
-      // Check for --no-file flag
-      for (int i = 5; i < argc; i++)
-      {
-        if (strcmp(argv[i], "--no-file") == 0)
-        {
-          no_file_output = 1;
-          break;
-        }
-      }
       
       // For single test, create file only if --no-file is not specified
       FILE *single_results_file = NULL;
