@@ -51,19 +51,19 @@ for i in $(seq 1 $NUM_PEERS); do
     sudo ip link set veth$i-peer netns peer$i
     
     sudo ip link set veth$i up
-    sudo ip -6 addr add ${BASE_NET}::$(($START_IP + $i))/127 dev veth$i
+    sudo ip -6 addr add ${BASE_NET}::$(printf "%x" $(($START_IP + $i)))/127 dev veth$i
     
     sudo ip netns exec peer$i ip link set lo up
     sudo ip netns exec peer$i ip link set veth$i-peer up
-    sudo ip netns exec peer$i ip -6 addr add ${BASE_NET}::$(($START_IP + $i + 1))/127 dev veth$i-peer
-    sudo ip netns exec peer$i ip -6 route add default via ${BASE_NET}::$(($START_IP + $i))
+    sudo ip netns exec peer$i ip -6 addr add ${BASE_NET}::$(printf "%x" $(($START_IP + $i + 1)))/127 dev veth$i-peer
+    sudo ip netns exec peer$i ip -6 route add default via ${BASE_NET}::$(printf "%x" $(($START_IP + $i)))
     
-    echo "Peer$i: ${BASE_NET}::$(($START_IP + $i + 1))"
+    echo "Peer$i: ${BASE_NET}::$(printf "%x" $(($START_IP + $i + 1)))"
 done
 
 # Add routes on host for each peer network
 for i in $(seq 1 $NUM_PEERS); do
-    sudo ip -6 route add ${BASE_NET}::$(($START_IP + $i + 1))/128 dev veth$i
+    sudo ip -6 route add ${BASE_NET}::$(printf "%x" $(($START_IP + $i + 1)))/128 dev veth$i
 done
 
 # Create synchronization mechanism
