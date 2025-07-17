@@ -1,11 +1,27 @@
 #!/bin/bash
 
-NUM_PEERS=${1:-3}
-TEST_MODE=${2:-"US"} 
-NUM_REQUESTS=${3:-""}  # Optional: number of requests per peer
+CONFIG_FILE=${1:-"peer.conf"}
+NUM_PEERS=${2:-3}
+TEST_MODE=${3:-"US"} 
+NUM_REQUESTS=${4:-""}  # Optional: number of requests per peer
 BASE_NET="2a01:4f9:c013:cf48"  # Use your actual network prefix: For my certain use case !
 START_IP=1000  # Use simpler numbers to avoid conflicts with existing ::1
                   # IPv6 /64 subnet has 18 quintillion addresses, so this is very safe
+
+# Read RP address from config file
+if [ ! -f "$CONFIG_FILE" ]; then
+    echo "Error: Config file '$CONFIG_FILE' not found"
+    exit 1
+fi
+
+RP_ADDRESS=$(grep "^RP_ADDRESS" "$CONFIG_FILE" | cut -d'=' -f2 | tr -d ' ')
+if [ -z "$RP_ADDRESS" ]; then
+    echo "Error: RP_ADDRESS not found in config file '$CONFIG_FILE'"
+    exit 1
+fi
+
+echo "Using config file: $CONFIG_FILE"
+echo "RP Address: $RP_ADDRESS"
 
 case "$TEST_MODE" in
     "TC"|"XDP"|"US")
@@ -58,6 +74,9 @@ for i in $(seq 1 $NUM_PEERS); do
     sudo ip netns exec peer$i ip -6 addr add ${BASE_NET}::$(($START_IP + $i + 1))/127 dev veth$i-peer
     sudo ip netns exec peer$i ip -6 route add default via ${BASE_NET}::$(($START_IP + $i))
     
+    # Add specific route to RP address through the host
+    sudo ip netns exec peer$i ip -6 route add $RP_ADDRESS/128 via ${BASE_NET}::$(($START_IP + $i))
+    
     echo "Peer$i: ${BASE_NET}::$(($START_IP + $i + 1))"
 done
 
@@ -81,7 +100,7 @@ for i in $(seq 1 $NUM_PEERS); do
         # Wait for sync signal
         read sync < $SYNC_PIPE
         # Start test immediately after signal
-        build/test_peer peer.conf $PEER_ARGS > $RESULTS_DIR/peer$i.log 2>&1
+        build/test_peer $CONFIG_FILE $PEER_ARGS > $RESULTS_DIR/peer$i.log 2>&1
     " &
 done
 
