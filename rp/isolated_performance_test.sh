@@ -72,6 +72,10 @@ for i in $(seq 1 $NUM_PEERS); do
     sudo ip netns exec peer$i ip link set lo up
     sudo ip netns exec peer$i ip link set veth$i-peer up
     sudo ip netns exec peer$i ip -6 addr add ${BASE_NET}::$(($START_IP + $i + 1))/127 dev veth$i-peer
+    
+    # Enable IPv6 forwarding WITHIN the namespace (crucial for IPv6)
+    sudo ip netns exec peer$i sysctl -w net.ipv6.conf.all.forwarding=1 > /dev/null
+    
     sudo ip netns exec peer$i ip -6 route add default via ${BASE_NET}::$(($START_IP + $i))
     
     # Add specific route to RP address through the host
