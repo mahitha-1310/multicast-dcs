@@ -51,6 +51,8 @@ cleanup() {
         sudo ip netns del peer$i 2>/dev/null || true
         sudo ip link del veth$i 2>/dev/null || true
     done
+    # Remove the route to physical interface
+    sudo ip -6 route del ${BASE_NET}::$(($START_IP))/120 dev eth0 2>/dev/null || true
 }
 
 trap cleanup EXIT
@@ -96,6 +98,11 @@ sudo sysctl -w net.ipv6.conf.all.forwarding=1 > /dev/null
 for i in $(seq 1 $NUM_PEERS); do
     sudo ip -6 route add ${BASE_NET}::$(($START_IP + $i + 1))/128 dev veth$i
 done
+
+# Add route to connect virtual network to physical network
+# This allows namespace traffic to reach the physical network (and internet)
+echo "Connecting virtual network to physical interface..."
+sudo ip -6 route add ${BASE_NET}::$(($START_IP))/120 dev eth0 || echo "Route may already exist"
 
 # Create synchronization mechanism
 SYNC_PIPE="/tmp/peer_sync_$$"
