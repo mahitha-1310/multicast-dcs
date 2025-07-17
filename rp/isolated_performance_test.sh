@@ -1,13 +1,12 @@
 #!/bin/bash
 
 NUM_PEERS=${1:-3}
-TEST_MODE=${2:-"US"}  # TC, XDP, or US
+TEST_MODE=${2:-"US"} 
 NUM_REQUESTS=${3:-""}  # Optional: number of requests per peer
-BASE_NET="2a01:4f9:c013:cf48"  # Use your actual network prefix
+BASE_NET="2a01:4f9:c013:cf48"  # Use your actual network prefix: For my certain use case !
 START_IP=1000000  # Conservative approach: Use 1 million+ to avoid conflicts
                   # IPv6 /64 subnet has 18 quintillion addresses, so this is very safe
 
-# Validate test mode
 case "$TEST_MODE" in
     "TC"|"XDP"|"US")
         echo "Using test mode: $TEST_MODE"
@@ -18,7 +17,6 @@ case "$TEST_MODE" in
         ;;
 esac
 
-# Build test peer command arguments
 if [ -n "$NUM_REQUESTS" ]; then
     if [[ ! "$NUM_REQUESTS" =~ ^[0-9]+$ ]] || [ "$NUM_REQUESTS" -le 0 ]; then
         echo "Error: NUM_REQUESTS must be a positive integer, got: '$NUM_REQUESTS'"
@@ -46,20 +44,15 @@ echo "Creating $NUM_PEERS peer namespaces..."
 for i in $(seq 1 $NUM_PEERS); do
     echo "Setting up peer$i..."
     
-    # Create namespace
     sudo ip netns add peer$i
     
-    # Create veth pair
     sudo ip link add veth$i type veth peer name veth$i-peer
     
-    # Move peer end to namespace
     sudo ip link set veth$i-peer netns peer$i
     
-    # Use separate /127 networks for each veth pair
     sudo ip link set veth$i up
     sudo ip -6 addr add ${BASE_NET}::$(($START_IP + $i))/127 dev veth$i
     
-    # Configure namespace side
     sudo ip netns exec peer$i ip link set lo up
     sudo ip netns exec peer$i ip link set veth$i-peer up
     sudo ip netns exec peer$i ip -6 addr add ${BASE_NET}::$(($START_IP + $i + 1))/127 dev veth$i-peer
@@ -73,9 +66,88 @@ for i in $(seq 1 $NUM_PEERS); do
     sudo ip -6 route add ${BASE_NET}::$(($START_IP + $i + 1))/128 dev veth$i
 done
 
+# Create synchronization mechanism
+SYNC_PIPE="/tmp/peer_sync_$$"
+mkfifo "$SYNC_PIPE"
+
+# Create results directory for this test run
+TEST_TIMESTAMP=$(date +%Y-%m-%d_%H-%M-%S)
+RESULTS_DIR="results/isolated_test_${TEST_MODE}_${TEST_TIMESTAMP}"
+mkdir -p "$RESULTS_DIR"
+
 echo "Starting peer instances..."
 for i in $(seq 1 $NUM_PEERS); do
-    sudo ip netns exec peer$i ./test_peer $TEST_MODE &
+    sudo ip netns exec peer$i bash -c "
+        # Wait for sync signal
+        read sync < $SYNC_PIPE
+        # Start test immediately after signal
+        ./test_peer_seq peer.conf $PEER_ARGS > $RESULTS_DIR/peer$i.log 2>&1
+    " &
+done
+
+# Wait a moment for all peers to be ready
+sleep 2
+
+echo "Synchronizing peer start..."
+# Send simultaneous start signal to all peers
+for i in $(seq 1 $NUM_PEERS); do
+    echo "GO" > "$SYNC_PIPE"
 done
 
 wait
+
+# Cleanup sync pipe
+rm -f "$SYNC_PIPE"
+
+echo "Test completed. Results in $RESULTS_DIR/"
+echo "=== SUMMARY ==="
+for i in $(seq 1 $NUM_PEERS); do
+    echo "--- Peer $i ---"
+    if [ -f "$RESULTS_DIR/peer$i.log" ]; then
+        # Extract key metrics from log
+        grep -E "(Success rate|Average response time|Min response time|Max response time)" "$RESULTS_DIR/peer$i.log" | head -4
+    else
+        echo "No results file found"
+    fi
+done
+
+# Calculate overall statistics
+echo "=== OVERALL STATISTICS ==="
+echo "Collecting response times from all peers..."
+
+# Create temporary file for all response times
+TEMP_FILE="/tmp/all_response_times_$$"
+> "$TEMP_FILE"
+
+for i in $(seq 1 $NUM_PEERS); do
+    if [ -f "$RESULTS_DIR/peer$i.log" ]; then
+        # Extract success rate
+        SUCCESS_RATE=$(grep "Success rate" "$RESULTS_DIR/peer$i.log" | awk '{print $3}' | sed 's/%//')
+        if [ -n "$SUCCESS_RATE" ]; then
+            echo "Peer $i success rate: $SUCCESS_RATE%"
+        fi
+        
+        # Extract average response time
+        AVG_TIME=$(grep "Average response time" "$RESULTS_DIR/peer$i.log" | awk '{print $4}')
+        if [ -n "$AVG_TIME" ]; then
+            echo "$AVG_TIME" >> "$TEMP_FILE"
+        fi
+    fi
+done
+
+# Calculate mean of all peer averages
+if [ -s "$TEMP_FILE" ]; then
+    OVERALL_MEAN=$(awk '{sum+=$1; count++} END {if(count>0) print sum/count; else print 0}' "$TEMP_FILE")
+    echo "Overall mean response time across all peers: $OVERALL_MEAN ms"
+    
+    # Calculate min and max
+    MIN_TIME=$(sort -n "$TEMP_FILE" | head -1)
+    MAX_TIME=$(sort -n "$TEMP_FILE" | tail -1)
+    echo "Fastest peer average: $MIN_TIME ms"
+    echo "Slowest peer average: $MAX_TIME ms"
+fi
+
+# Cleanup
+rm -f "$TEMP_FILE"
+
+echo "Detailed results saved in: $RESULTS_DIR/"
