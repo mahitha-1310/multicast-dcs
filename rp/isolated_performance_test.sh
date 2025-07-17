@@ -75,7 +75,12 @@ for i in $(seq 1 $NUM_PEERS); do
     sudo ip netns exec peer$i ip -6 route add default via ${BASE_NET}::$(($START_IP + $i))
     
     # Add specific route to RP address through the host
-    sudo ip netns exec peer$i ip -6 route add $RP_ADDRESS/128 via ${BASE_NET}::$(($START_IP + $i))
+    echo "Adding route to RP $RP_ADDRESS via ${BASE_NET}::$(($START_IP + $i)) in peer$i"
+    sudo ip netns exec peer$i ip -6 route add $RP_ADDRESS/128 via ${BASE_NET}::$(($START_IP + $i)) || echo "Failed to add route in peer$i"
+    
+    # Test connectivity from namespace
+    echo "Testing connectivity from peer$i to RP..."
+    sudo ip netns exec peer$i ping6 -c 1 -W 2 $RP_ADDRESS > /dev/null 2>&1 && echo "✓ Connectivity OK" || echo "✗ No connectivity"
     
     echo "Peer$i: ${BASE_NET}::$(($START_IP + $i + 1))"
 done
