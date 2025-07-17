@@ -65,9 +65,10 @@ int main(int argc, char *argv[])
 {
   if (argc < 2)
   {
-    fprintf(stderr, "Usage: %s <config_file> [num_joins] [test_type] [delay_ms]\n", argv[0]);
+    fprintf(stderr, "Usage: %s <config_file> [num_joins] [test_type] [delay_ms] [--no-file]\n", argv[0]);
     fprintf(stderr, "test_type: XDP, TC, or US (default: US)\n");
     fprintf(stderr, "delay_ms: delay in milliseconds between requests (default: 0)\n");
+    fprintf(stderr, "--no-file: disable file output (for isolated testing)\n");
     return EXIT_FAILURE;
   }
 
@@ -82,6 +83,7 @@ int main(int argc, char *argv[])
 
   const char *test_type = "US";
   int delay_ms = 0; // Default: no delay between requests
+  int no_file_output = 0; // Default: enable file output
   
   if (argc >= 3)
   {
@@ -90,6 +92,16 @@ int main(int argc, char *argv[])
     {
       // argv[2] is a test type, run full test suite
       test_type = argv[2];
+      
+      // Check for --no-file flag in test suite mode
+      for (int i = 3; i < argc; i++)
+      {
+        if (strcmp(argv[i], "--no-file") == 0)
+        {
+          no_file_output = 1;
+          break;
+        }
+      }
       // Fall through to test suite execution
     }
     else
@@ -122,7 +134,45 @@ int main(int argc, char *argv[])
         }
       }
       
-      return run_test(num_joins, rp_addr, NULL, test_type, delay_ms);
+      // Check for --no-file flag
+      for (int i = 5; i < argc; i++)
+      {
+        if (strcmp(argv[i], "--no-file") == 0)
+        {
+          no_file_output = 1;
+          break;
+        }
+      }
+      
+      // For single test, create file only if --no-file is not specified
+      FILE *single_results_file = NULL;
+      if (!no_file_output)
+      {
+        if (mkdir("results", 0755) != 0 && errno != EEXIST)
+        {
+          fprintf(stderr, "Warning: Could not create results directory\n");
+        }
+        
+        time_t now = time(NULL);
+        struct tm *tm_now = localtime(&now);
+        char filename[256];
+        snprintf(filename, sizeof(filename),
+                 "results/performance_test_%04d-%02d-%02d_%02d-%02d-%02d_%d_%s.txt",
+                 tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+                 tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, num_joins, test_type);
+        
+        single_results_file = fopen(filename, "w");
+        if (!single_results_file)
+        {
+          fprintf(stderr, "Warning: Could not create results file: %s\n", filename);
+        }
+        else
+        {
+          printf("Results written to: %s\n", filename);
+        }
+      }
+      
+      return run_test(num_joins, rp_addr, single_results_file, test_type, delay_ms);
     }
   }
   
@@ -139,38 +189,51 @@ int main(int argc, char *argv[])
   }
   printf("\n");
 
-  if (mkdir("results", 0755) != 0 && errno != EEXIST)
-  {
-    fprintf(stderr, "Warning: Could not create results directory\n");
-  }
-
+  FILE *suite_results_file = NULL;
+  char filename[256] = "";
+  
   time_t now = time(NULL);
   struct tm *tm_now = localtime(&now);
-  char filename[256];
-  snprintf(filename, sizeof(filename),
-           "results/performance_test_%04d-%02d-%02d_%02d-%02d-%02d_%s.txt",
-           tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-           tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, test_type);
-
-  FILE *suite_results_file = fopen(filename, "w");
-  if (!suite_results_file)
+  
+  if (!no_file_output)
   {
-    fprintf(stderr, "Error: Could not create results file: %s\n", filename);
-    return EXIT_FAILURE;
+    if (mkdir("results", 0755) != 0 && errno != EEXIST)
+    {
+      fprintf(stderr, "Warning: Could not create results directory\n");
+    }
+    snprintf(filename, sizeof(filename),
+             "results/performance_test_%04d-%02d-%02d_%02d-%02d-%02d_%s.txt",
+             tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+             tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, test_type);
+
+    suite_results_file = fopen(filename, "w");
+    if (!suite_results_file)
+    {
+      fprintf(stderr, "Error: Could not create results file: %s\n", filename);
+      return EXIT_FAILURE;
+    }
+    printf("Results will be written to: %s\n", filename);
+  }
+  else
+  {
+    printf("File output disabled (--no-file specified)\n");
   }
 
-  fprintf(suite_results_file, "=== PERFORMANCE TEST SUITE RESULTS ===\n");
-  fprintf(suite_results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
-          tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-          tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
-  fprintf(suite_results_file, "RP Address: %s\n", rp_addr);
-  fprintf(suite_results_file, "Test Type: %s\n", test_type);
-  fprintf(suite_results_file, "Test Sizes: ");
-  for (int i = 0; i < num_tests; i++)
+  if (suite_results_file)
   {
-    fprintf(suite_results_file, "%d%s", test_sizes[i], (i < num_tests - 1) ? ", " : "\n");
+    fprintf(suite_results_file, "=== PERFORMANCE TEST SUITE RESULTS ===\n");
+    fprintf(suite_results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
+            tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+            tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
+    fprintf(suite_results_file, "RP Address: %s\n", rp_addr);
+    fprintf(suite_results_file, "Test Type: %s\n", test_type);
+    fprintf(suite_results_file, "Test Sizes: ");
+    for (int i = 0; i < num_tests; i++)
+    {
+      fprintf(suite_results_file, "%d%s", test_sizes[i], (i < num_tests - 1) ? ", " : "\n");
+    }
+    fprintf(suite_results_file, "\n");
   }
-  fprintf(suite_results_file, "\n");
 
   for (int i = 0; i < num_tests; i++)
   {
@@ -179,7 +242,8 @@ int main(int argc, char *argv[])
     if (result != EXIT_SUCCESS)
     {
       fprintf(stderr, "Test failed with %d JOIN messages\n", test_sizes[i]);
-      fclose(suite_results_file);
+      if (suite_results_file)
+        fclose(suite_results_file);
       return result;
     }
     if (i < num_tests - 1)
@@ -189,10 +253,13 @@ int main(int argc, char *argv[])
     }
   }
 
-  fprintf(suite_results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
-  fclose(suite_results_file);
+  if (suite_results_file)
+  {
+    fprintf(suite_results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
+    fclose(suite_results_file);
+    printf("Results written to: %s\n", filename);
+  }
   printf("=== All tests completed successfully ===\n");
-  printf("Results written to: %s\n", filename);
   return EXIT_SUCCESS;
 }
 
