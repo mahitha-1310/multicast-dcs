@@ -16,5 +16,5 @@ sudo apt install linux-tools-common linux-tools-generic -y
 
 sudo apt install tcpdump -y 
 
-
+sudo apt install mtr -y
 
