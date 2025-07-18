@@ -1,14 +1,10 @@
 #!/bin/bash
 
-# Script to measure average RTT to a host using ping6
-# Usage: ./get_avg_rtt.sh <IPv6_address> [count] [output_unit]
-# output_unit: ms (milliseconds) or ns (nanoseconds), default: ns
-
 if [ $# -lt 1 ]; then
     echo "Usage: $0 <IPv6_address> [count] [output_unit]"
     echo "  IPv6_address: Target IPv6 address"
-    echo "  count: Number of ping packets (default: 100)"
-    echo "  output_unit: ms or ns (default: ms)"
+    echo "  count: Number of probe packets (default: 100)"
+    echo "  output_unit: ms or ns (default: ns)"
     echo ""
     echo "Examples:"
     echo "  $0 2001:db8::1"
@@ -33,28 +29,36 @@ if ! [[ "$COUNT" =~ ^[0-9]+$ ]] || [ "$COUNT" -le 0 ]; then
     exit 1
 fi
 
-echo "Measuring average RTT to $TARGET_HOST with $COUNT packets..."
+echo "Measuring average RTT to $TARGET_HOST with $COUNT packets using MTR..."
 echo "Output unit: $OUTPUT_UNIT"
 echo ""
 
-# Run ping6 and capture output
-PING_OUTPUT=$(ping6 -c "$COUNT" "$TARGET_HOST" 2>&1)
-PING_EXIT_CODE=$?
+# Run mtr and capture output
+# mtr options: -r (report mode), -c (count), -n (no DNS), -6 (IPv6)
+MTR_OUTPUT=$(mtr -r -c "$COUNT" -n -6 "$TARGET_HOST" 2>&1)
+MTR_EXIT_CODE=$?
 
-if [ $PING_EXIT_CODE -ne 0 ]; then
-    echo "Error: ping6 failed"
-    echo "$PING_OUTPUT"
+if [ $MTR_EXIT_CODE -ne 0 ]; then
+    echo "Error: mtr failed"
+    echo "$MTR_OUTPUT"
     exit 1
 fi
 
-# Extract the average RTT from ping6 output
-# ping6 output format: "rtt min/avg/max/mdev = 1.234/5.678/9.012/1.345 ms"
-AVG_RTT_MS=$(echo "$PING_OUTPUT" | grep "rtt min/avg/max/mdev" | awk -F'/' '{print $5}' | awk '{print $1}')
+# Extract the average RTT from mtr output
+# mtr output format: "HOST: ... Loss% Snt  Last   Avg  Best  Wrst StDev"
+# We want the "Avg" column from the last hop (destination)
+AVG_RTT_MS=$(echo "$MTR_OUTPUT" | grep "$TARGET_HOST" | tail -1 | awk '{print $6}')
 
-if [ -z "$AVG_RTT_MS" ]; then
-    echo "Error: Could not extract average RTT from ping output"
-    echo "Ping output:"
-    echo "$PING_OUTPUT"
+# If target host not found in output, try to get last hop with data
+if [ -z "$AVG_RTT_MS" ] || [ "$AVG_RTT_MS" = "???" ]; then
+    # Get the last hop that has RTT data
+    AVG_RTT_MS=$(echo "$MTR_OUTPUT" | grep -E "^\s*[0-9]+" | grep -v "???" | tail -1 | awk '{print $6}')
+fi
+
+if [ -z "$AVG_RTT_MS" ] || [ "$AVG_RTT_MS" = "???" ]; then
+    echo "Error: Could not extract average RTT from mtr output"
+    echo "MTR output:"
+    echo "$MTR_OUTPUT"
     exit 1
 fi
 
@@ -76,11 +80,19 @@ echo ""
 echo "=== Summary ==="
 echo "Target: $TARGET_HOST"
 echo "Packets sent: $COUNT"
-PACKETS_RECEIVED=$(echo "$PING_OUTPUT" | grep "packets transmitted" | awk '{print $4}')
-PACKET_LOSS=$(echo "$PING_OUTPUT" | grep "packet loss" | awk '{print $6}')
-echo "Packets received: $PACKETS_RECEIVED"
-echo "Packet loss: $PACKET_LOSS"
+
+# Extract packet loss from mtr output
+PACKET_LOSS=$(echo "$MTR_OUTPUT" | grep "$TARGET_HOST" | tail -1 | awk '{print $3}')
+if [ -z "$PACKET_LOSS" ]; then
+    PACKET_LOSS=$(echo "$MTR_OUTPUT" | grep -E "^\s*[0-9]+" | grep -v "???" | tail -1 | awk '{print $3}')
+fi
+
+echo "Packet loss: ${PACKET_LOSS:-N/A}"
 echo "Average RTT: $AVG_RTT_MS ms"
 if [ "$OUTPUT_UNIT" = "ns" ]; then
     echo "Average RTT: $AVG_RTT_NS ns"
 fi
+
+# Show hop count for additional network insight
+HOP_COUNT=$(echo "$MTR_OUTPUT" | grep -E "^\s*[0-9]+" | wc -l)
+echo "Network hops: $HOP_COUNT"

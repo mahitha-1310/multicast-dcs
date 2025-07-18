@@ -390,13 +390,13 @@ TC_DIRECTION=ingress
 
 **Baseline RTT measurement script:**
 ```sh
-# Basic usage - measure RTT to IPv6 address
+# Basic usage - measure RTT to IPv6 address using MTR
 ./get_avg_rtt.sh 2001:db8::1
 # Returns average RTT in nanoseconds (default)
 
-# Specify number of ping packets
+# Specify number of probe packets
 ./get_avg_rtt.sh 2001:db8::1 50
-# Uses 50 ping packets instead of default 100
+# Uses 50 probe packets instead of default 100
 
 # Get results in milliseconds
 ./get_avg_rtt.sh 2001:db8::1 100 ms

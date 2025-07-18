@@ -21,6 +21,7 @@
 #include "include/mcds_test.h"
 #include "include/test_utils.h"
 #include "../interface/types.h"
+#include "include/test_common_peer.h"
 
 typedef struct
 {
@@ -64,135 +65,38 @@ void *send_thread_seq(void *arg);
 void *recv_thread_seq(void *arg);
 
 void print_usage(const char *program_name) {
-    printf("Usage: %s [OPTIONS]\n", program_name);
-    printf("\nOptions:\n");
-    printf("  --config FILE          Configuration file path (required)\n");
-    printf("  --num-joins N          Number of JOIN messages to send (default: run test suite)\n");
-    printf("  --test-type TYPE       Test type: XDP, TC, or US (default: US)\n");
-    printf("  --delay MS             Delay in milliseconds between requests (default: 0)\n");
-    printf("  --baseline-rtt NS      Baseline RTT in nanoseconds to subtract (default: 0)\n");
-    printf("  --no-file             Disable file output (for isolated testing)\n");
-    printf("  --help                Show this help message\n");
-    printf("\nExamples:\n");
-    printf("  %s --config peer.conf --test-type XDP --delay 2\n", program_name);
-    printf("  %s --config peer.conf --num-joins 1000 --test-type TC\n", program_name);
-    printf("  %s --config peer.conf --num-joins 500 --delay 1 --no-file\n", program_name);
-    printf("  %s --config peer.conf --test-type XDP --baseline-rtt 1500000\n", program_name);
+    print_usage_base(program_name);
 }
 
 int main(int argc, char *argv[])
 {
-    const char *config_file = NULL;
-    int num_joins = -1;  // -1 means run test suite
-    const char *test_type = "US";
-    int delay_ms = 0;
-    uint64_t baseline_rtt_ns = 0;
-    int no_file_output = 0;
+    test_config_t config;
     
-    static struct option long_options[] = {
-        {"config", required_argument, 0, 'c'},
-        {"num-joins", required_argument, 0, 'n'},
-        {"test-type", required_argument, 0, 't'},
-        {"delay", required_argument, 0, 'd'},
-        {"baseline-rtt", required_argument, 0, 'b'},
-        {"no-file", no_argument, 0, 'f'},
-        {"help", no_argument, 0, 'h'},
-        {0, 0, 0, 0}
-    };
-    
-    int opt;
-    int option_index = 0;
-    
-    while ((opt = getopt_long(argc, argv, "c:n:t:d:b:fh", long_options, &option_index)) != -1) {
-        switch (opt) {
-            case 'c':
-                config_file = optarg;
-                break;
-            case 'n':
-                num_joins = atoi(optarg);
-                if (num_joins <= 0 || num_joins > 1000000) {
-                    fprintf(stderr, "Error: num-joins must be between 1 and 1000000\n");
-                    return EXIT_FAILURE;
-                }
-                break;
-            case 't':
-                test_type = optarg;
-                if (strcmp(test_type, "XDP") != 0 && strcmp(test_type, "TC") != 0 && strcmp(test_type, "US") != 0) {
-                    fprintf(stderr, "Error: test-type must be XDP, TC, or US\n");
-                    return EXIT_FAILURE;
-                }
-                break;
-            case 'd':
-                delay_ms = atoi(optarg);
-                if (delay_ms < 0) {
-                    fprintf(stderr, "Error: delay must be non-negative\n");
-                    return EXIT_FAILURE;
-                }
-                break;
-            case 'b':
-                baseline_rtt_ns = strtoull(optarg, NULL, 10);
-                if (baseline_rtt_ns == 0 && strcmp(optarg, "0") != 0) {
-                    fprintf(stderr, "Error: baseline-rtt must be a valid number\n");
-                    return EXIT_FAILURE;
-                }
-                break;
-            case 'f':
-                no_file_output = 1;
-                break;
-            case 'h':
-                print_usage(argv[0]);
-                return EXIT_SUCCESS;
-            case '?':
-                print_usage(argv[0]);
-                return EXIT_FAILURE;
-            default:
-                abort();
-        }
+    // Parse command line arguments
+    int parse_result = parse_args_common(argc, argv, &config);
+    if (parse_result == 1) {
+        print_usage(argv[0]);
+        return EXIT_SUCCESS;
     }
-    
-    if (!config_file) {
-        fprintf(stderr, "Error: --config is required\n");
+    if (parse_result == -1) {
         print_usage(argv[0]);
         return EXIT_FAILURE;
     }
     
-    const char *rp_addr = get_value_from_config(config_file, "RP_ADDRESS");
-    if (!rp_addr) {
-        fprintf(stderr, "Failed to parse RP_ADDRESS from config\n");
+    // Setup and validate configuration
+    if (setup_config(&config) != 0) {
+        print_usage(argv[0]);
         return EXIT_FAILURE;
     }
     
-    printf("Performance Test Configuration (Sequence Tracking):\n");
-    printf("  Config file: %s\n", config_file);
-    printf("  RP Address: %s\n", rp_addr);
-    printf("  Test type: %s\n", test_type);
-    printf("  Delay between requests: %d ms\n", delay_ms);
-    printf("  Baseline RTT: %lu ns\n", baseline_rtt_ns);
-    printf("  File output: %s\n", no_file_output ? "disabled" : "enabled");
+    print_config_common(&config, " (Sequence Tracking)");
     
-    if (num_joins > 0) {
-        printf("  Mode: Single test (%d JOIN messages)\n\n", num_joins);
+    if (config.num_joins > 0) {
+        printf("  Mode: Single test (%d JOIN messages)\n\n", config.num_joins);
         
-        FILE *output_file = NULL;
-        if (!no_file_output) {
-            mkdir("results", 0755);
-            time_t now = time(NULL);
-            struct tm *tm_now = localtime(&now);
-            char filename[256];
-            snprintf(filename, sizeof(filename),
-                     "results/performance_test_seq_%04d-%02d-%02d_%02d-%02d-%02d_%d_%s.txt",
-                     tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-                     tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, num_joins, test_type);
-            
-            output_file = fopen(filename, "w");
-            if (output_file) {
-                printf("Results will be written to: %s\n", filename);
-            } else {
-                fprintf(stderr, "Warning: Could not create results file: %s\n", filename);
-            }
-        }
+        FILE *output_file = create_file_common(&config, "_seq");
         
-        int result = run_test_seq(num_joins, rp_addr, output_file, test_type, delay_ms, baseline_rtt_ns);
+        int result = run_test_seq(config.num_joins, config.rp_addr, output_file, config.test_type, config.delay_ms, config.baseline_rtt_ns);
         
         if (output_file) {
             fclose(output_file);
@@ -202,64 +106,44 @@ int main(int argc, char *argv[])
     } else {
         printf("  Mode: Test suite (10, 100, 1K, 10K, 100K messages)\n\n");
         
-        FILE *results_file = NULL;
-        char filename[256] = "";
+        FILE *results_file = create_file_common(&config, "_seq");
         
-        if (!no_file_output) {
-            mkdir("results", 0755);
+        if (results_file) {
+            fprintf(results_file, "=== PERFORMANCE TEST SUITE RESULTS (SEQUENCE TRACKING) ===\n");
             time_t now = time(NULL);
             struct tm *tm_now = localtime(&now);
-            snprintf(filename, sizeof(filename),
-                     "results/performance_test_seq_%04d-%02d-%02d_%02d-%02d-%02d_%s.txt",
-                     tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-                     tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, test_type);
-            
-            results_file = fopen(filename, "w");
-            if (!results_file) {
-                fprintf(stderr, "Error: Could not create results file: %s\n", filename);
-                return EXIT_FAILURE;
-            }
-            
-            printf("Results will be written to: %s\n", filename);
-            
-            fprintf(results_file, "=== PERFORMANCE TEST SUITE RESULTS (SEQUENCE TRACKING) ===\n");
             fprintf(results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
                     tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
                     tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
-            fprintf(results_file, "RP Address: %s\n", rp_addr);
-            fprintf(results_file, "Test Type: %s\n", test_type);
-            fprintf(results_file, "Delay between requests: %d ms\n", delay_ms);
-        }
-        
-        int test_counts[] = {10, 100, 1000, 10000, 100000};
-        int num_tests = sizeof(test_counts) / sizeof(test_counts[0]);
-        
-        if (results_file) {
+            fprintf(results_file, "RP Address: %s\n", config.rp_addr);
+            fprintf(results_file, "Test Type: %s\n", config.test_type);
+            fprintf(results_file, "Delay between requests: %d ms\n", config.delay_ms);
+            
             fprintf(results_file, "Test Sizes: ");
-            for (int i = 0; i < num_tests; i++) {
-                fprintf(results_file, "%d%s", test_counts[i], (i < num_tests - 1) ? ", " : "\n");
+            for (int i = 0; i < TEST_SUITE_COUNT; i++) {
+                fprintf(results_file, "%d%s", TEST_SUITE_SIZES[i], (i < TEST_SUITE_COUNT - 1) ? ", " : "\n");
             }
             fprintf(results_file, "\n");
         }
         
-        for (int i = 0; i < num_tests; i++) {
-            printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_counts[i]);
-            int result = run_test_seq(test_counts[i], rp_addr, results_file, test_type, delay_ms, baseline_rtt_ns);
+        for (int i = 0; i < TEST_SUITE_COUNT; i++) {
+            printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, TEST_SUITE_COUNT, TEST_SUITE_SIZES[i]);
+            int result = run_test_seq(TEST_SUITE_SIZES[i], config.rp_addr, results_file, config.test_type, config.delay_ms, config.baseline_rtt_ns);
             if (result != EXIT_SUCCESS) {
-                fprintf(stderr, "Test failed with %d JOIN messages\n", test_counts[i]);
+                fprintf(stderr, "Test failed with %d JOIN messages\n", TEST_SUITE_SIZES[i]);
                 if (results_file) fclose(results_file);
                 return result;
             }
-            if (i < num_tests - 1) {
+            if (i < TEST_SUITE_COUNT - 1) {
                 printf("Waiting 2 seconds before next test...\n\n");
-                sleep(2);
+                sleep(INTER_TEST_DELAY);
             }
         }
         
         if (results_file) {
             fprintf(results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
             fclose(results_file);
-            printf("Test results saved to %s\n", filename);
+            printf("Test results saved to %s\n", generate_filename_common(&config, "_seq"));
         }
         
         printf("=== All tests completed successfully ===\n");
@@ -354,15 +238,7 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
     printf("Min response time: %lu ns\n", min_time_ns);
     printf("Max response time: %lu ns\n", max_time_ns);
     
-    if (baseline_rtt_ns > 0) {
-      uint64_t adjusted_avg_ns = avg_response_time_ns > baseline_rtt_ns ? avg_response_time_ns - baseline_rtt_ns : 0;
-      uint64_t adjusted_min_ns = min_time_ns > baseline_rtt_ns ? min_time_ns - baseline_rtt_ns : 0;
-      uint64_t adjusted_max_ns = max_time_ns > baseline_rtt_ns ? max_time_ns - baseline_rtt_ns : 0;
-      printf("Baseline RTT: %lu ns\n", baseline_rtt_ns);
-      printf("Adjusted average processing time: %lu ns\n", adjusted_avg_ns);
-      printf("Adjusted min processing time: %lu ns\n", adjusted_min_ns);
-      printf("Adjusted max processing time: %lu ns\n", adjusted_max_ns);
-    }
+    apply_baseline_rtt_console(baseline_rtt_ns, avg_response_time_ns, min_time_ns, max_time_ns);
   }
 
   if (results_file)
@@ -380,15 +256,7 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
       fprintf(results_file, "Min response time: %lu ns\n", min_time_ns == UINT64_MAX ? 0 : min_time_ns);
       fprintf(results_file, "Max response time: %lu ns\n", max_time_ns);
       
-      if (baseline_rtt_ns > 0) {
-        uint64_t adjusted_avg_ns = avg_response_time_ns > baseline_rtt_ns ? avg_response_time_ns - baseline_rtt_ns : 0;
-        uint64_t adjusted_min_ns = min_time_ns > baseline_rtt_ns ? min_time_ns - baseline_rtt_ns : 0;
-        uint64_t adjusted_max_ns = max_time_ns > baseline_rtt_ns ? max_time_ns - baseline_rtt_ns : 0;
-        fprintf(results_file, "Baseline RTT: %lu ns\n", baseline_rtt_ns);
-        fprintf(results_file, "Adjusted mean processing time: %lu ns\n", adjusted_avg_ns);
-        fprintf(results_file, "Adjusted min processing time: %lu ns\n", adjusted_min_ns);
-        fprintf(results_file, "Adjusted max processing time: %lu ns\n", adjusted_max_ns);
-      }
+      apply_baseline_rtt_file(results_file, baseline_rtt_ns, avg_response_time_ns, min_time_ns, max_time_ns);
     }
     
     
