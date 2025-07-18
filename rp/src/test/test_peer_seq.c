@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <float.h>
+#include <getopt.h>
 #include "../common/util.h"
 #include "../common/network.h"
 #include "../common/constants.h"
@@ -48,227 +49,210 @@ typedef struct
   int num_joins;
   join_test_seq_t *tests;
   int *replies_received;
-  double *total_response_time;
-  double *min_time;
-  double *max_time;
+  uint64_t *total_response_time_ns;
+  uint64_t *min_time_ns;
+  uint64_t *max_time_ns;
   int *send_complete;
   sequence_stats *stats;
   pthread_mutex_t *stats_mutex;
 } recv_thread_seq_data_t;
 
-double timespec_diff_ms(struct timespec *start, struct timespec *end)
-{
-  double diff_sec = end->tv_sec - start->tv_sec;
-  double diff_nsec = end->tv_nsec - start->tv_nsec;
-  return (diff_sec * 1000.0) + (diff_nsec / 1000000.0);
-}
 
-uint64_t timespec_to_ns(struct timespec *ts)
-{
-  return (uint64_t)ts->tv_sec * 1000000000ULL + (uint64_t)ts->tv_nsec;
-}
 
 int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms);
 void *send_thread_seq(void *arg);
 void *recv_thread_seq(void *arg);
 
+void print_usage(const char *program_name) {
+    printf("Usage: %s [OPTIONS]\n", program_name);
+    printf("\nOptions:\n");
+    printf("  --config FILE          Configuration file path (required)\n");
+    printf("  --num-joins N          Number of JOIN messages to send (default: run test suite)\n");
+    printf("  --test-type TYPE       Test type: XDP, TC, or US (default: US)\n");
+    printf("  --delay MS             Delay in milliseconds between requests (default: 0)\n");
+    printf("  --no-file             Disable file output (for isolated testing)\n");
+    printf("  --help                Show this help message\n");
+    printf("\nExamples:\n");
+    printf("  %s --config peer.conf --test-type XDP --delay 2\n", program_name);
+    printf("  %s --config peer.conf --num-joins 1000 --test-type TC\n", program_name);
+    printf("  %s --config peer.conf --num-joins 500 --delay 1 --no-file\n", program_name);
+}
+
 int main(int argc, char *argv[])
 {
-  if (argc < 2)
-  {
-    fprintf(stderr, "Usage: %s <config_file> [num_joins] [test_type] [delay_ms]\n", argv[0]);
-    fprintf(stderr, "       %s <config_file> [test_type] [delay_ms]  (for test suite)\n", argv[0]);
-    fprintf(stderr, "test_type: XDP, TC, or US (default: US)\n");
-    fprintf(stderr, "delay_ms: delay in milliseconds between requests (default: 0)\n");
-    return EXIT_FAILURE;
-  }
-
-  const char *config_file = argv[1];
-
-  const char *rp_addr = get_value_from_config(config_file, "RP_ADDRESS");
-  if (!rp_addr)
-  {
-    fprintf(stderr, "Failed to parse RP_ADDRESS from config\n");
-    return EXIT_FAILURE;
-  }
-
-  const char *test_type = "US";
-  int delay_ms = 0;
-
-  if (argc >= 3)
-  {
-    if (strcmp(argv[2], "XDP") == 0 || strcmp(argv[2], "TC") == 0 || strcmp(argv[2], "US") == 0)
-    {
-      test_type = argv[2];
-      
-      // Check for delay parameter for test suite
-      if (argc >= 4)
-      {
-        delay_ms = atoi(argv[3]);
-        if (delay_ms < 0)
-        {
-          fprintf(stderr, "Invalid delay: %d ms\n", delay_ms);
-          return EXIT_FAILURE;
+    const char *config_file = NULL;
+    int num_joins = -1;  // -1 means run test suite
+    const char *test_type = "US";
+    int delay_ms = 0;
+    int no_file_output = 0;
+    
+    static struct option long_options[] = {
+        {"config", required_argument, 0, 'c'},
+        {"num-joins", required_argument, 0, 'n'},
+        {"test-type", required_argument, 0, 't'},
+        {"delay", required_argument, 0, 'd'},
+        {"no-file", no_argument, 0, 'f'},
+        {"help", no_argument, 0, 'h'},
+        {0, 0, 0, 0}
+    };
+    
+    int opt;
+    int option_index = 0;
+    
+    while ((opt = getopt_long(argc, argv, "c:n:t:d:fh", long_options, &option_index)) != -1) {
+        switch (opt) {
+            case 'c':
+                config_file = optarg;
+                break;
+            case 'n':
+                num_joins = atoi(optarg);
+                if (num_joins <= 0 || num_joins > 1000000) {
+                    fprintf(stderr, "Error: num-joins must be between 1 and 1000000\n");
+                    return EXIT_FAILURE;
+                }
+                break;
+            case 't':
+                test_type = optarg;
+                if (strcmp(test_type, "XDP") != 0 && strcmp(test_type, "TC") != 0 && strcmp(test_type, "US") != 0) {
+                    fprintf(stderr, "Error: test-type must be XDP, TC, or US\n");
+                    return EXIT_FAILURE;
+                }
+                break;
+            case 'd':
+                delay_ms = atoi(optarg);
+                if (delay_ms < 0) {
+                    fprintf(stderr, "Error: delay must be non-negative\n");
+                    return EXIT_FAILURE;
+                }
+                break;
+            case 'f':
+                no_file_output = 1;
+                break;
+            case 'h':
+                print_usage(argv[0]);
+                return EXIT_SUCCESS;
+            case '?':
+                print_usage(argv[0]);
+                return EXIT_FAILURE;
+            default:
+                abort();
         }
-      }
-      
-      // Run predefined test suite
-      printf("Running sequence-tracked test suite for %s with %d ms delay\n", test_type, delay_ms);
-
-      mkdir("results", 0755);
-
-      time_t now = time(NULL);
-      struct tm *tm_now = localtime(&now);
-      char filename[256];
-      snprintf(filename, sizeof(filename),
-               "results/performance_test_seq_%04d-%02d-%02d_%02d-%02d-%02d_%s.txt",
-               tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-               tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, test_type);
-
-      FILE *results_file = fopen(filename, "w");
-      if (!results_file)
-      {
-        fprintf(stderr, "Error: Could not create results file: %s\n", filename);
+    }
+    
+    if (!config_file) {
+        fprintf(stderr, "Error: --config is required\n");
+        print_usage(argv[0]);
         return EXIT_FAILURE;
-      }
-      
-      fprintf(results_file, "=== PERFORMANCE TEST SUITE RESULTS (SEQUENCE TRACKING) ===\n");
-      fprintf(results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
-              tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-              tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
-      fprintf(results_file, "RP Address: %s\n", rp_addr);
-      fprintf(results_file, "Test Type: %s\n", test_type);
-      // Test different scenarios
-      int test_counts[] = {10, 100, 1000, 10000, 100000};
-      int num_tests = sizeof(test_counts) / sizeof(test_counts[0]);
-      
-      fprintf(results_file, "Test Sizes: ");
-      for (int i = 0; i < num_tests; i++)
-      {
-        fprintf(results_file, "%d%s", test_counts[i], (i < num_tests - 1) ? ", " : "\n");
-      }
-      fprintf(results_file, "\n");
-
-      printf("Results will be written to: %s\n", filename);
-
-      for (int i = 0; i < num_tests; i++)
-      {
-        printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_counts[i]);
-        run_test_seq(test_counts[i], rp_addr, results_file, test_type, delay_ms);
-        if (i < num_tests - 1)
-        {
-          printf("Waiting 2 seconds before next test...\n\n");
-          sleep(2);
-        }
-      }
-
-      fprintf(results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
-      fclose(results_file);
-      printf("Test results saved to %s\n", filename);
-      return EXIT_SUCCESS;
     }
-    else
-    {
-      // argv[2] is a number, single test run
-      int num_joins = atoi(argv[2]);
-      if (num_joins <= 0 || num_joins > 1000000)
-      {
-        fprintf(stderr, "Invalid number of joins: %d\n", num_joins);
+    
+    const char *rp_addr = get_value_from_config(config_file, "RP_ADDRESS");
+    if (!rp_addr) {
+        fprintf(stderr, "Failed to parse RP_ADDRESS from config\n");
         return EXIT_FAILURE;
-      }
-
-      if (argc >= 4)
-      {
-        test_type = argv[3];
-        if (strcmp(test_type, "XDP") != 0 && strcmp(test_type, "TC") != 0 && strcmp(test_type, "US") != 0)
-        {
-          fprintf(stderr, "Invalid test type: %s. Use XDP, TC, or US\n", test_type);
-          return EXIT_FAILURE;
-        }
-      }
-
-      if (argc >= 5)
-      {
-        delay_ms = atoi(argv[4]);
-        if (delay_ms < 0)
-        {
-          fprintf(stderr, "Invalid delay: %d ms\n", delay_ms);
-          return EXIT_FAILURE;
-        }
-      }
-
-      printf("Running single test: %d joins, type: %s, delay: %d ms\n", num_joins, test_type, delay_ms);
-
-      // Create results directory and timestamped file for single test
-      mkdir("results", 0755);
-      time_t now = time(NULL);
-      struct tm *tm_now = localtime(&now);
-      char filename[256];
-      snprintf(filename, sizeof(filename),
-               "results/performance_test_seq_%04d-%02d-%02d_%02d-%02d-%02d_%d_%s.txt",
-               tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-               tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, num_joins, test_type);
-
-      FILE *output_file = fopen(filename, "w");
-      if (output_file)
-      {
-        printf("Results will be written to: %s\n", filename);
-      }
-
-      run_test_seq(num_joins, rp_addr, output_file, test_type, delay_ms);
-
-      if (output_file)
-      {
-        fclose(output_file);
-        printf("Results saved to %s\n", filename);
-      }
-
-      return EXIT_SUCCESS;
     }
-  }
-
-  // Default: run test suite with US
-  printf("Running default sequence-tracked test suite for US\n");
-
-  // Create results directory if it doesn't exist
-  mkdir("results", 0755);
-
-  // Create timestamped filename matching test_peer.c pattern
-  time_t now = time(NULL);
-  struct tm *tm_now = localtime(&now);
-  char filename[256];
-  snprintf(filename, sizeof(filename),
-           "results/performance_test_seq_%04d-%02d-%02d_%02d-%02d-%02d_%s.txt",
-           tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-           tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, test_type);
-
-  FILE *results_file = fopen(filename, "w");
-  if (!results_file)
-  {
-    fprintf(stderr, "Error: Could not create results file: %s\n", filename);
-    return EXIT_FAILURE;
-  }
-
-  printf("Results will be written to: %s\n", filename);
-
-  int test_counts[] = {10, 100, 1000, 10000, 100000};
-  int num_tests = sizeof(test_counts) / sizeof(test_counts[0]);
-
-  for (int i = 0; i < num_tests; i++)
-  {
-    printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_counts[i]);
-    run_test_seq(test_counts[i], rp_addr, results_file, test_type, delay_ms);
-    if (i < num_tests - 1)
-    {
-      printf("Waiting 2 seconds before next test...\n\n");
-      sleep(2);
+    
+    printf("Performance Test Configuration (Sequence Tracking):\n");
+    printf("  Config file: %s\n", config_file);
+    printf("  RP Address: %s\n", rp_addr);
+    printf("  Test type: %s\n", test_type);
+    printf("  Delay between requests: %d ms\n", delay_ms);
+    printf("  File output: %s\n", no_file_output ? "disabled" : "enabled");
+    
+    if (num_joins > 0) {
+        printf("  Mode: Single test (%d JOIN messages)\n\n", num_joins);
+        
+        FILE *output_file = NULL;
+        if (!no_file_output) {
+            mkdir("results", 0755);
+            time_t now = time(NULL);
+            struct tm *tm_now = localtime(&now);
+            char filename[256];
+            snprintf(filename, sizeof(filename),
+                     "results/performance_test_seq_%04d-%02d-%02d_%02d-%02d-%02d_%d_%s.txt",
+                     tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+                     tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, num_joins, test_type);
+            
+            output_file = fopen(filename, "w");
+            if (output_file) {
+                printf("Results will be written to: %s\n", filename);
+            } else {
+                fprintf(stderr, "Warning: Could not create results file: %s\n", filename);
+            }
+        }
+        
+        int result = run_test_seq(num_joins, rp_addr, output_file, test_type, delay_ms);
+        
+        if (output_file) {
+            fclose(output_file);
+        }
+        
+        return result;
+    } else {
+        printf("  Mode: Test suite (10, 100, 1K, 10K, 100K messages)\n\n");
+        
+        FILE *results_file = NULL;
+        char filename[256] = "";
+        
+        if (!no_file_output) {
+            mkdir("results", 0755);
+            time_t now = time(NULL);
+            struct tm *tm_now = localtime(&now);
+            snprintf(filename, sizeof(filename),
+                     "results/performance_test_seq_%04d-%02d-%02d_%02d-%02d-%02d_%s.txt",
+                     tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+                     tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, test_type);
+            
+            results_file = fopen(filename, "w");
+            if (!results_file) {
+                fprintf(stderr, "Error: Could not create results file: %s\n", filename);
+                return EXIT_FAILURE;
+            }
+            
+            printf("Results will be written to: %s\n", filename);
+            
+            fprintf(results_file, "=== PERFORMANCE TEST SUITE RESULTS (SEQUENCE TRACKING) ===\n");
+            fprintf(results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
+                    tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+                    tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
+            fprintf(results_file, "RP Address: %s\n", rp_addr);
+            fprintf(results_file, "Test Type: %s\n", test_type);
+            fprintf(results_file, "Delay between requests: %d ms\n", delay_ms);
+        }
+        
+        int test_counts[] = {10, 100, 1000, 10000, 100000};
+        int num_tests = sizeof(test_counts) / sizeof(test_counts[0]);
+        
+        if (results_file) {
+            fprintf(results_file, "Test Sizes: ");
+            for (int i = 0; i < num_tests; i++) {
+                fprintf(results_file, "%d%s", test_counts[i], (i < num_tests - 1) ? ", " : "\n");
+            }
+            fprintf(results_file, "\n");
+        }
+        
+        for (int i = 0; i < num_tests; i++) {
+            printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_counts[i]);
+            int result = run_test_seq(test_counts[i], rp_addr, results_file, test_type, delay_ms);
+            if (result != EXIT_SUCCESS) {
+                fprintf(stderr, "Test failed with %d JOIN messages\n", test_counts[i]);
+                if (results_file) fclose(results_file);
+                return result;
+            }
+            if (i < num_tests - 1) {
+                printf("Waiting 2 seconds before next test...\n\n");
+                sleep(2);
+            }
+        }
+        
+        if (results_file) {
+            fprintf(results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
+            fclose(results_file);
+            printf("Test results saved to %s\n", filename);
+        }
+        
+        printf("=== All tests completed successfully ===\n");
+        return EXIT_SUCCESS;
     }
-  }
-
-  fprintf(results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
-  fclose(results_file);
-  printf("Test results saved to %s\n", filename);
-  return EXIT_SUCCESS;
 }
 
 int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms)
@@ -311,9 +295,9 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
   pthread_mutex_t stats_mutex = PTHREAD_MUTEX_INITIALIZER;
   int send_complete = 0;
   int replies_received = 0;
-  double total_response_time = 0.0;
-  double min_time = DBL_MAX;
-  double max_time = 0.0;
+  uint64_t total_response_time_ns = 0;
+  uint64_t min_time_ns = UINT64_MAX;
+  uint64_t max_time_ns = 0;
 
   // Setup thread data
   send_thread_seq_data_t send_data = {
@@ -332,9 +316,9 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
       .num_joins = num_joins,
       .tests = tests,
       .replies_received = &replies_received,
-      .total_response_time = &total_response_time,
-      .min_time = &min_time,
-      .max_time = &max_time,
+      .total_response_time_ns = &total_response_time_ns,
+      .min_time_ns = &min_time_ns,
+      .max_time_ns = &max_time_ns,
       .send_complete = &send_complete,
       .stats = &stats,
       .stats_mutex = &stats_mutex};
@@ -353,9 +337,10 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
 
   if (replies_received > 0)
   {
-    printf("Average response time: %.2f ms\n", total_response_time / replies_received);
-    printf("Min response time: %.2f ms\n", min_time);
-    printf("Max response time: %.2f ms\n", max_time);
+    uint64_t avg_response_time_ns = total_response_time_ns / replies_received;
+    printf("Average response time: %lu ns\n", avg_response_time_ns);
+    printf("Min response time: %lu ns\n", min_time_ns);
+    printf("Max response time: %lu ns\n", max_time_ns);
   }
 
   if (results_file)
@@ -368,9 +353,10 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
     
     if (replies_received > 0)
     {
-      fprintf(results_file, "Mean response time: %.3f ms\n", total_response_time / replies_received);
-      fprintf(results_file, "Min response time: %.3f ms\n", min_time == DBL_MAX ? 0.0 : min_time);
-      fprintf(results_file, "Max response time: %.3f ms\n", max_time);
+      uint64_t avg_response_time_ns = total_response_time_ns / replies_received;
+      fprintf(results_file, "Mean response time: %lu ns\n", avg_response_time_ns);
+      fprintf(results_file, "Min response time: %lu ns\n", min_time_ns == UINT64_MAX ? 0 : min_time_ns);
+      fprintf(results_file, "Max response time: %lu ns\n", max_time_ns);
     }
     
     
@@ -467,16 +453,16 @@ void *recv_thread_seq(void *arg)
           struct timespec recv_time;
           clock_gettime(CLOCK_MONOTONIC, &recv_time);
 
-          double response_time = timespec_diff_ms(&data->tests[index].send_time, &recv_time);
+          uint64_t response_time_ns = timespec_diff_ns(&data->tests[index].send_time, &recv_time);
 
           data->tests[index].replied = 1;
           (*data->replies_received)++;
-          *data->total_response_time += response_time;
+          *data->total_response_time_ns += response_time_ns;
 
-          if (response_time < *data->min_time)
-            *data->min_time = response_time;
-          if (response_time > *data->max_time)
-            *data->max_time = response_time;
+          if (response_time_ns < *data->min_time_ns)
+            *data->min_time_ns = response_time_ns;
+          if (response_time_ns > *data->max_time_ns)
+            *data->max_time_ns = response_time_ns;
 
         }
       }

@@ -140,32 +140,45 @@ make test
 
 ### Test Peer Performance
 
-**Single test with specific number:**
+**New Command-Line Interface (Recommended):**
 ```sh
-./build/test_peer peer.conf 1000 XDP
+# Show help
+./build/test_peer --help
+
+# Single test with specific number
+./build/test_peer --config peer.conf --num-joins 1000 --test-type XDP
 # Tests with 1000 JOIN messages against XDP program
 
-./build/test_peer peer.conf 1000 XDP 5
+./build/test_peer --config peer.conf --num-joins 1000 --test-type XDP --delay 5
 # Tests with 1000 JOIN messages against XDP program with 5ms delay between requests
 
-./build/test_peer peer.conf 1000 XDP 0
-# Tests with 1000 JOIN messages against XDP program with no delay (maximum throughput)
+./build/test_peer --config peer.conf --num-joins 500 --delay 1 --no-file
+# Tests with 500 JOIN messages with 1ms delay, no file output (for isolated testing)
 ```
 
 **Automatic test suite (recommended):**
 ```sh
-./build/test_peer peer.conf
+./build/test_peer --config peer.conf
 # Runs comprehensive test suite with:
 # - 10 JOIN messages
 # - 100 JOIN messages  
 # - 1,000 JOIN messages
 # - 10,000 JOIN messages
 # - 100,000 JOIN messages
-# - 1,000,000 JOIN messages
 # Default test type: US (userspace)
 
-./build/test_peer peer.conf "" XDP
-# Run full test suite against XDP program
+./build/test_peer --config peer.conf --test-type XDP --delay 2
+# Run full test suite against XDP program with 2ms delay between requests
+
+./build/test_peer --config peer.conf --test-type TC --no-file
+# Run test suite against TC program with no file output
+```
+
+**Legacy Interface (Still Supported):**
+```sh
+./build/test_peer peer.conf 1000 XDP
+./build/test_peer peer.conf 1000 XDP 5
+./build/test_peer peer.conf XDP
 ```
 
 **Test results:**
@@ -173,8 +186,9 @@ make test
   - Test suite: `results/performance_test_YYYY-MM-DD_HH-MM-SS_XDP.txt`
   - Single test: `results/performance_test_YYYY-MM-DD_HH-MM-SS_1000_XDP.txt`
 - Each test run creates a timestamped file with detailed metrics
-- Includes response times, throughput, success rate, and test configuration
+- Includes response times (nanosecond precision), throughput, success rate, and test configuration
 - Test type options: **XDP**, **TC**, **US** (userspace, default)
+- Use `--no-file` flag to disable file output for isolated testing scenarios
 
 ### Test eBPF Programs
 
@@ -207,10 +221,41 @@ sudo ./build/loader loader.test.conf
 - **Always return JOIN_ACK**: Eliminates variability from JOIN_DENIED responses
 - **Realistic replacement logic**: Tests peer replacement when already exists
 - **Configurable delay**: Customizable delay between requests (default: 0ms/no delay for maximum throughput)
+- **Nanosecond precision**: All timing measurements use nanosecond precision for accurate analysis
 
 **Test vs Production behavior:**
 - **Production**: Rejects duplicate peers with JOIN_DENIED
 - **Test**: Always accepts and replaces peers with JOIN_ACK for consistent testing
+
+### Isolated Performance Testing
+
+**Multi-peer isolated testing:**
+```sh
+# Run isolated performance test with multiple peers in network namespaces
+./isolated_performance_test.sh peer.conf 3 XDP 1000
+# 3 peers, XDP test type, 1000 requests per peer
+
+./isolated_performance_test.sh peer.conf 5 TC
+# 5 peers, TC test type, default test suite
+
+./isolated_performance_test.sh peer.conf 2 US 500
+# 2 peers, userspace test type, 500 requests per peer
+
+# With baseline RTT subtraction for processing time analysis
+BASELINE_RTT=$(./get_avg_rtt.sh 2001:db8::1 100 ns | tail -1)
+./isolated_performance_test.sh peer.conf 3 XDP 1000 $BASELINE_RTT
+# Shows both raw RTT and baseline-adjusted processing times
+```
+
+**Features:**
+- **Network isolation**: Each peer runs in its own network namespace
+- **Synchronized start**: All peers start simultaneously to simulate realistic load
+- **Automatic cleanup**: Network namespaces and interfaces are cleaned up automatically
+- **Aggregated results**: Overall statistics across all peers
+- **IPv6 forwarding**: Proper IPv6 routing configuration for namespace connectivity
+- **Baseline RTT subtraction**: Isolate actual processing time from network overhead
+- **Nanosecond precision**: All timing measurements use nanosecond precision
+- **Updated argument format**: Uses new named argument interface for test programs
 
 ### Sequence Tracking Test Programs
 
@@ -224,23 +269,34 @@ sudo ./build/loader loader.test.conf
 # Build sequence tracking test programs
 make test-seq
 
+# Show help
+./build/test_peer_seq --help
+
 # Run sequence tracking test with TC
 sudo ./build/loader loader.test.conf  # Load test_tc_rp_seq.o
-./build/test_peer_seq peer.conf TC
+./build/test_peer_seq --config peer.conf --test-type TC
 
-# Run with XDP
+# Run with XDP and custom parameters
 sudo ./build/loader loader.test.conf  # Load test_xdp_rp_seq.o
-./build/test_peer_seq peer.conf XDP
+./build/test_peer_seq --config peer.conf --test-type XDP --delay 2
 
-# Run with userspace
-./build/test_peer_seq peer.conf US
+# Run single test with specific number of joins
+./build/test_peer_seq --config peer.conf --num-joins 1000 --test-type US --delay 1
+
+# Run with no file output (for isolated testing)
+./build/test_peer_seq --config peer.conf --test-type TC --no-file
+
+# Legacy interface (still supported)
+./build/test_peer_seq peer.conf TC
+./build/test_peer_seq peer.conf 1000 XDP 5
 ```
 
 **Sequence tracking features:**
 - **Request-response matching**: Each packet has a unique sequence number
-- **RTT measurement**: Precise round-trip time calculations
+- **RTT measurement**: Precise round-trip time calculations with nanosecond precision
 - **Loss detection**: Identifies missing responses
 - **Detailed statistics**: Min/max/average RTT, packet loss rate, sequence gaps
+- **Nanosecond timing**: All measurements use nanosecond precision for accurate performance analysis
 
 ## Protocol Details
 
@@ -317,6 +373,39 @@ TC_DIRECTION=ingress
 ```
 
 ## Utilities
+
+### RTT Baseline Measurement
+
+**Baseline RTT measurement script:**
+```sh
+# Basic usage - measure RTT to IPv6 address
+./get_avg_rtt.sh 2001:db8::1
+# Returns average RTT in nanoseconds (default)
+
+# Specify number of ping packets
+./get_avg_rtt.sh 2001:db8::1 50
+# Uses 50 ping packets instead of default 100
+
+# Get results in milliseconds
+./get_avg_rtt.sh 2001:db8::1 100 ms
+# Returns average RTT in milliseconds
+
+# Get results in nanoseconds (default)
+./get_avg_rtt.sh 2001:db8::1 100 ns
+# Returns average RTT in nanoseconds
+```
+
+**Usage for performance analysis:**
+```sh
+# Get baseline RTT to subtract from test results
+BASELINE_RTT=$(./get_avg_rtt.sh 2001:db8::1 100 ns | tail -1)
+echo "Baseline RTT: $BASELINE_RTT ns"
+
+# Use this baseline to isolate actual processing time from network overhead
+# Actual processing time = Measured RTT - Baseline RTT
+```
+
+**eBPF Management:**
 
 **Clean up pinned eBPF maps:**
 ```sh
