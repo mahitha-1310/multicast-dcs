@@ -53,7 +53,7 @@ typedef struct
 } recv_thread_data_t;
 
 
-int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms);
+int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt_ns);
 void* send_thread(void* arg);
 void* recv_thread(void* arg);
 
@@ -64,12 +64,14 @@ void print_usage(const char *program_name) {
     printf("  --num-joins N          Number of JOIN messages to send (default: run test suite)\n");
     printf("  --test-type TYPE       Test type: XDP, TC, or US (default: US)\n");
     printf("  --delay MS             Delay in milliseconds between requests (default: 0)\n");
+    printf("  --baseline-rtt NS      Baseline RTT in nanoseconds to subtract (default: 0)\n");
     printf("  --no-file             Disable file output (for isolated testing)\n");
     printf("  --help                Show this help message\n");
     printf("\nExamples:\n");
     printf("  %s --config peer.conf --test-type XDP --delay 2\n", program_name);
     printf("  %s --config peer.conf --num-joins 1000 --test-type TC\n", program_name);
     printf("  %s --config peer.conf --num-joins 500 --delay 1 --no-file\n", program_name);
+    printf("  %s --config peer.conf --test-type XDP --baseline-rtt 1500000\n", program_name);
 }
 
 int main(int argc, char *argv[])
@@ -78,6 +80,7 @@ int main(int argc, char *argv[])
     int num_joins = -1;  // -1 means run test suite
     const char *test_type = "US";
     int delay_ms = 0;
+    uint64_t baseline_rtt_ns = 0;
     int no_file_output = 0;
     
     static struct option long_options[] = {
@@ -85,6 +88,7 @@ int main(int argc, char *argv[])
         {"num-joins", required_argument, 0, 'n'},
         {"test-type", required_argument, 0, 't'},
         {"delay", required_argument, 0, 'd'},
+        {"baseline-rtt", required_argument, 0, 'b'},
         {"no-file", no_argument, 0, 'f'},
         {"help", no_argument, 0, 'h'},
         {0, 0, 0, 0}
@@ -93,7 +97,7 @@ int main(int argc, char *argv[])
     int opt;
     int option_index = 0;
     
-    while ((opt = getopt_long(argc, argv, "c:n:t:d:fh", long_options, &option_index)) != -1) {
+    while ((opt = getopt_long(argc, argv, "c:n:t:d:b:fh", long_options, &option_index)) != -1) {
         switch (opt) {
             case 'c':
                 config_file = optarg;
@@ -116,6 +120,13 @@ int main(int argc, char *argv[])
                 delay_ms = atoi(optarg);
                 if (delay_ms < 0) {
                     fprintf(stderr, "Error: delay must be non-negative\n");
+                    return EXIT_FAILURE;
+                }
+                break;
+            case 'b':
+                baseline_rtt_ns = strtoull(optarg, NULL, 10);
+                if (baseline_rtt_ns == 0 && strcmp(optarg, "0") != 0) {
+                    fprintf(stderr, "Error: baseline-rtt must be a valid number\n");
                     return EXIT_FAILURE;
                 }
                 break;
@@ -150,6 +161,7 @@ int main(int argc, char *argv[])
     printf("  RP Address: %s\n", rp_addr);
     printf("  Test type: %s\n", test_type);
     printf("  Delay between requests: %d ms\n", delay_ms);
+    printf("  Baseline RTT: %lu ns\n", baseline_rtt_ns);
     printf("  File output: %s\n", no_file_output ? "disabled" : "enabled");
     
     if (num_joins > 0) {
@@ -177,7 +189,7 @@ int main(int argc, char *argv[])
             }
         }
         
-        return run_test(num_joins, rp_addr, output_file, test_type, delay_ms);
+        return run_test(num_joins, rp_addr, output_file, test_type, delay_ms, baseline_rtt_ns);
     } else {
         printf("  Mode: Test suite (10, 100, 1K, 10K, 100K messages)\n\n");
         
@@ -234,7 +246,7 @@ int main(int argc, char *argv[])
         
         for (int i = 0; i < num_tests; i++) {
             printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, num_tests, test_sizes[i]);
-            int result = run_test(test_sizes[i], rp_addr, suite_results_file, test_type, delay_ms);
+            int result = run_test(test_sizes[i], rp_addr, suite_results_file, test_type, delay_ms, baseline_rtt_ns);
             if (result != EXIT_SUCCESS) {
                 fprintf(stderr, "Test failed with %d JOIN messages\n", test_sizes[i]);
                 if (suite_results_file) fclose(suite_results_file);
@@ -371,7 +383,7 @@ void* recv_thread(void* arg)
   return NULL;
 }
 
-int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms)
+int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt_ns)
 {
   int sockfd;
   int is_suite_test = (results_file != NULL);
@@ -527,6 +539,16 @@ int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char 
       fprintf(output_file, "Min response time: %lu ns\n", min_time_ns);
       fprintf(output_file, "Max response time: %lu ns\n", max_time_ns);
       fprintf(output_file, "Throughput: %.2f msgs/sec\n", replies_received / (total_test_time / 1000.0));
+      
+      if (baseline_rtt_ns > 0) {
+        uint64_t adjusted_mean_ns = mean_response_time_ns > baseline_rtt_ns ? mean_response_time_ns - baseline_rtt_ns : 0;
+        uint64_t adjusted_min_ns = min_time_ns > baseline_rtt_ns ? min_time_ns - baseline_rtt_ns : 0;
+        uint64_t adjusted_max_ns = max_time_ns > baseline_rtt_ns ? max_time_ns - baseline_rtt_ns : 0;
+        fprintf(output_file, "Baseline RTT: %lu ns\n", baseline_rtt_ns);
+        fprintf(output_file, "Adjusted mean processing time: %lu ns\n", adjusted_mean_ns);
+        fprintf(output_file, "Adjusted min processing time: %lu ns\n", adjusted_min_ns);
+        fprintf(output_file, "Adjusted max processing time: %lu ns\n", adjusted_max_ns);
+      }
     }
 
     if (is_suite_test)
@@ -557,6 +579,16 @@ int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char 
     printf("Min response time: %lu ns\n", min_time_ns);
     printf("Max response time: %lu ns\n", max_time_ns);
     printf("Throughput: %.2f msgs/sec\n", replies_received / (total_test_time / 1000.0));
+    
+    if (baseline_rtt_ns > 0) {
+      uint64_t adjusted_mean_ns = mean_response_time_ns > baseline_rtt_ns ? mean_response_time_ns - baseline_rtt_ns : 0;
+      uint64_t adjusted_min_ns = min_time_ns > baseline_rtt_ns ? min_time_ns - baseline_rtt_ns : 0;
+      uint64_t adjusted_max_ns = max_time_ns > baseline_rtt_ns ? max_time_ns - baseline_rtt_ns : 0;
+      printf("Baseline RTT: %lu ns\n", baseline_rtt_ns);
+      printf("Adjusted mean processing time: %lu ns\n", adjusted_mean_ns);
+      printf("Adjusted min processing time: %lu ns\n", adjusted_min_ns);
+      printf("Adjusted max processing time: %lu ns\n", adjusted_max_ns);
+    }
   }
 
   printf("=================================\n");

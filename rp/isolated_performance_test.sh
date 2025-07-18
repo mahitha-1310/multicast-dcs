@@ -1,24 +1,20 @@
 #!/bin/bash
 
-# Usage: ./isolated_performance_test.sh <config_file> [num_peers] [test_mode] [num_requests] [baseline_rtt_ns]
+# Usage: ./isolated_performance_test.sh <config_file> [num_peers] [test_mode] [num_requests]
 # 
 # Arguments:
 #   config_file:     Configuration file (required)
 #   num_peers:       Number of peer namespaces (default: 3)
 #   test_mode:       Test type: XDP, TC, or US (default: US)
 #   num_requests:    Number of requests per peer (default: test suite)
-#   baseline_rtt_ns: Baseline RTT in nanoseconds to subtract (optional)
 #
 # Examples:
 #   ./isolated_performance_test.sh peer.conf 3 XDP 1000
 #   ./isolated_performance_test.sh peer.conf 5 TC
-#   BASELINE=$(./get_avg_rtt.sh 2001:db8::1 100 ns | tail -1)
-#   ./isolated_performance_test.sh peer.conf 3 XDP 1000 $BASELINE
 CONFIG_FILE=${1:-"peer.conf"}
 NUM_PEERS=${2:-3}
 TEST_MODE=${3:-"US"} 
 NUM_REQUESTS=${4:-""}  # Optional: number of requests per peer
-BASELINE_RTT_NS=${5:-""}  # Optional: baseline RTT in nanoseconds to subtract
 BASE_NET="2a01:4f9:c013:cf48"  # Use your actual network prefix: For my certain use case !
 START_IP=1000  # Use simpler numbers to avoid conflicts with existing ::1
                   # IPv6 /64 subnet has 18 quintillion addresses, so this is very safe
@@ -48,16 +44,6 @@ case "$TEST_MODE" in
         ;;
 esac
 
-# Validate baseline RTT if provided
-if [ -n "$BASELINE_RTT_NS" ]; then
-    if [[ ! "$BASELINE_RTT_NS" =~ ^[0-9]+$ ]] || [ "$BASELINE_RTT_NS" -le 0 ]; then
-        echo "Error: BASELINE_RTT_NS must be a positive integer (nanoseconds), got: '$BASELINE_RTT_NS'"
-        exit 1
-    fi
-    echo "Baseline RTT: $BASELINE_RTT_NS ns (will be subtracted from results)"
-else
-    echo "No baseline RTT specified (use ./get_avg_rtt.sh to measure)"
-fi
 
 if [ -n "$NUM_REQUESTS" ]; then
     if [[ ! "$NUM_REQUESTS" =~ ^[0-9]+$ ]] || [ "$NUM_REQUESTS" -le 0 ]; then
@@ -164,19 +150,6 @@ for i in $(seq 1 $NUM_PEERS); do
     if [ -f "$RESULTS_DIR/peer$i.log" ]; then
         # Extract key metrics from log (now expecting nanosecond format)
         grep -E "(Success rate|Mean response time|Min response time|Max response time)" "$RESULTS_DIR/peer$i.log" | head -4
-        
-        # If baseline RTT is provided, calculate adjusted processing time
-        if [ -n "$BASELINE_RTT_NS" ]; then
-            MEAN_RTT_NS=$(grep "Mean response time" "$RESULTS_DIR/peer$i.log" | awk '{print $4}' | tr -d ' ')
-            if [ -n "$MEAN_RTT_NS" ] && [[ "$MEAN_RTT_NS" =~ ^[0-9]+$ ]]; then
-                PROCESSING_TIME_NS=$((MEAN_RTT_NS - BASELINE_RTT_NS))
-                if [ $PROCESSING_TIME_NS -lt 0 ]; then
-                    echo "  Adjusted processing time: 0 ns (baseline > measured RTT)"
-                else
-                    echo "  Adjusted processing time: $PROCESSING_TIME_NS ns"
-                fi
-            fi
-        fi
     else
         echo "No results file found"
     fi
@@ -186,11 +159,9 @@ done
 echo "=== OVERALL STATISTICS ==="
 echo "Collecting response times from all peers..."
 
-# Create temporary files for response times
+# Create temporary file for response times
 TEMP_FILE="/tmp/all_response_times_$$"
-TEMP_PROC_FILE="/tmp/all_processing_times_$$"
 > "$TEMP_FILE"
-> "$TEMP_PROC_FILE"
 
 for i in $(seq 1 $NUM_PEERS); do
     if [ -f "$RESULTS_DIR/peer$i.log" ]; then
@@ -200,19 +171,10 @@ for i in $(seq 1 $NUM_PEERS); do
             echo "Peer $i success rate: $SUCCESS_RATE%"
         fi
         
-        # Extract mean response time
+        # Extract mean response time (now in nanoseconds)
         MEAN_TIME_NS=$(grep "Mean response time" "$RESULTS_DIR/peer$i.log" | awk '{print $4}' | tr -d ' ')
         if [ -n "$MEAN_TIME_NS" ] && [[ "$MEAN_TIME_NS" =~ ^[0-9]+$ ]]; then
             echo "$MEAN_TIME_NS" >> "$TEMP_FILE"
-            
-            # Calculate processing time if baseline RTT is provided
-            if [ -n "$BASELINE_RTT_NS" ]; then
-                PROCESSING_TIME_NS=$((MEAN_TIME_NS - BASELINE_RTT_NS))
-                if [ $PROCESSING_TIME_NS -lt 0 ]; then
-                    PROCESSING_TIME_NS=0
-                fi
-                echo "$PROCESSING_TIME_NS" >> "$TEMP_PROC_FILE"
-            fi
         fi
     fi
 done
@@ -227,30 +189,9 @@ if [ -s "$TEMP_FILE" ]; then
     MAX_TIME_NS=$(sort -n "$TEMP_FILE" | tail -1)
     echo "Fastest peer average: $MIN_TIME_NS ns"
     echo "Slowest peer average: $MAX_TIME_NS ns"
-    
-    # Show baseline-adjusted processing times if available
-    if [ -n "$BASELINE_RTT_NS" ] && [ -s "$TEMP_PROC_FILE" ]; then
-        echo ""
-        echo "=== BASELINE-ADJUSTED PROCESSING TIMES ==="
-        echo "Baseline RTT: $BASELINE_RTT_NS ns"
-        
-        OVERALL_PROC_NS=$(awk '{sum+=$1; count++} END {if(count>0) print sum/count; else print 0}' "$TEMP_PROC_FILE")
-        echo "Overall mean processing time: $OVERALL_PROC_NS ns"
-        
-        MIN_PROC_NS=$(sort -n "$TEMP_PROC_FILE" | head -1)
-        MAX_PROC_NS=$(sort -n "$TEMP_PROC_FILE" | tail -1)
-        echo "Fastest processing time: $MIN_PROC_NS ns"
-        echo "Slowest processing time: $MAX_PROC_NS ns"
-        
-        # Show improvement percentage
-        if [ "$OVERALL_MEAN_NS" -gt 0 ]; then
-            IMPROVEMENT_PCT=$(echo "scale=2; ($BASELINE_RTT_NS * 100) / $OVERALL_MEAN_NS" | bc -l)
-            echo "Network overhead: ${IMPROVEMENT_PCT}% of total RTT"
-        fi
-    fi
 fi
 
 # Cleanup
-rm -f "$TEMP_FILE" "$TEMP_PROC_FILE"
+rm -f "$TEMP_FILE"
 
 echo "Detailed results saved in: $RESULTS_DIR/"

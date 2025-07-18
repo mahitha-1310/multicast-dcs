@@ -154,6 +154,11 @@ make test
 
 ./build/test_peer --config peer.conf --num-joins 500 --delay 1 --no-file
 # Tests with 500 JOIN messages with 1ms delay, no file output (for isolated testing)
+
+# With baseline RTT subtraction for processing time analysis
+BASELINE_RTT=$(./get_avg_rtt.sh 2001:db8::1 100 ns | tail -1)
+./build/test_peer --config peer.conf --num-joins 1000 --test-type XDP --baseline-rtt $BASELINE_RTT
+# Shows both raw RTT and baseline-adjusted processing times
 ```
 
 **Automatic test suite (recommended):**
@@ -172,6 +177,11 @@ make test
 
 ./build/test_peer --config peer.conf --test-type TC --no-file
 # Run test suite against TC program with no file output
+
+# With baseline RTT subtraction
+BASELINE_RTT=$(./get_avg_rtt.sh 2001:db8::1 100 ns | tail -1)
+./build/test_peer --config peer.conf --test-type XDP --baseline-rtt $BASELINE_RTT
+# Run test suite with baseline RTT subtraction for processing time analysis
 ```
 
 **Legacy Interface (Still Supported):**
@@ -187,6 +197,7 @@ make test
   - Single test: `results/performance_test_YYYY-MM-DD_HH-MM-SS_1000_XDP.txt`
 - Each test run creates a timestamped file with detailed metrics
 - Includes response times (nanosecond precision), throughput, success rate, and test configuration
+- When `--baseline-rtt` is used, shows both raw RTT and baseline-adjusted processing times
 - Test type options: **XDP**, **TC**, **US** (userspace, default)
 - Use `--no-file` flag to disable file output for isolated testing scenarios
 
@@ -222,6 +233,7 @@ sudo ./build/loader loader.test.conf
 - **Realistic replacement logic**: Tests peer replacement when already exists
 - **Configurable delay**: Customizable delay between requests (default: 0ms/no delay for maximum throughput)
 - **Nanosecond precision**: All timing measurements use nanosecond precision for accurate analysis
+- **Baseline RTT subtraction**: Built-in support for isolating processing time from network overhead
 
 **Test vs Production behavior:**
 - **Production**: Rejects duplicate peers with JOIN_DENIED
@@ -240,11 +252,6 @@ sudo ./build/loader loader.test.conf
 
 ./isolated_performance_test.sh peer.conf 2 US 500
 # 2 peers, userspace test type, 500 requests per peer
-
-# With baseline RTT subtraction for processing time analysis
-BASELINE_RTT=$(./get_avg_rtt.sh 2001:db8::1 100 ns | tail -1)
-./isolated_performance_test.sh peer.conf 3 XDP 1000 $BASELINE_RTT
-# Shows both raw RTT and baseline-adjusted processing times
 ```
 
 **Features:**
@@ -253,7 +260,6 @@ BASELINE_RTT=$(./get_avg_rtt.sh 2001:db8::1 100 ns | tail -1)
 - **Automatic cleanup**: Network namespaces and interfaces are cleaned up automatically
 - **Aggregated results**: Overall statistics across all peers
 - **IPv6 forwarding**: Proper IPv6 routing configuration for namespace connectivity
-- **Baseline RTT subtraction**: Isolate actual processing time from network overhead
 - **Nanosecond precision**: All timing measurements use nanosecond precision
 - **Updated argument format**: Uses new named argument interface for test programs
 
@@ -286,6 +292,11 @@ sudo ./build/loader loader.test.conf  # Load test_xdp_rp_seq.o
 # Run with no file output (for isolated testing)
 ./build/test_peer_seq --config peer.conf --test-type TC --no-file
 
+# With baseline RTT subtraction for processing time analysis
+BASELINE_RTT=$(./get_avg_rtt.sh 2001:db8::1 100 ns | tail -1)
+./build/test_peer_seq --config peer.conf --test-type XDP --baseline-rtt $BASELINE_RTT
+# Shows both raw RTT and baseline-adjusted processing times
+
 # Legacy interface (still supported)
 ./build/test_peer_seq peer.conf TC
 ./build/test_peer_seq peer.conf 1000 XDP 5
@@ -297,6 +308,7 @@ sudo ./build/loader loader.test.conf  # Load test_xdp_rp_seq.o
 - **Loss detection**: Identifies missing responses
 - **Detailed statistics**: Min/max/average RTT, packet loss rate, sequence gaps
 - **Nanosecond timing**: All measurements use nanosecond precision for accurate performance analysis
+- **Baseline RTT subtraction**: Built-in support for isolating processing time from network overhead
 
 ## Protocol Details
 
