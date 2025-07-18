@@ -50,6 +50,8 @@ cleanup() {
     for i in $(seq 1 $NUM_PEERS); do
         sudo ip netns del peer$i 2>/dev/null || true
         sudo ip link del veth$i 2>/dev/null || true
+        # Remove host routes to namespace
+        sudo ip -6 route del ${BASE_NET}::$(($START_IP + $i + 1))/128 2>/dev/null || true
     done
 }
 
@@ -78,26 +80,23 @@ for i in $(seq 1 $NUM_PEERS); do
     
     sudo ip netns exec peer$i ip -6 route add default via ${BASE_NET}::$(($START_IP + $i))
     
-    # Test connectivity from namespace
-    echo "Testing connectivity from peer$i to RP..."
-    sudo ip netns exec peer$i ping6 -c 1 -W 2 $RP_ADDRESS > /dev/null 2>&1 && echo "✓ Connectivity OK" || echo "✗ No connectivity"
-    
     echo "Peer$i: ${BASE_NET}::$(($START_IP + $i + 1))"
 done
 
-# Enable IPv6 forwarding on host to route packets from namespaces
+# Enable comprehensive IPv6 forwarding on host
+echo "Enabling comprehensive IPv6 forwarding..."
 sudo sysctl -w net.ipv6.conf.all.forwarding=1 > /dev/null
+sudo sysctl -w net.ipv6.conf.default.forwarding=1 > /dev/null
+
+# Enable forwarding specifically on physical interface
+sudo sysctl -w net.ipv6.conf.eth0.forwarding=1 > /dev/null
 
 # Add routes on host for each peer network
 for i in $(seq 1 $NUM_PEERS); do
     sudo ip -6 route add ${BASE_NET}::$(($START_IP + $i + 1))/128 dev veth$i
+    # Enable forwarding on each veth interface
+    sudo sysctl -w net.ipv6.conf.veth$i.forwarding=1 > /dev/null 2>&1 || true
 done
-
-# The routing should work with just:
-# 1. Namespace default routes (already set above)
-# 2. Host specific routes to each namespace (already set above)  
-# 3. Host default route to internet (already exists)
-# No additional routes needed - the existing setup should handle the traffic flow
 
 # Create synchronization mechanism
 SYNC_PIPE="/tmp/peer_sync_$$"
