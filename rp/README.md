@@ -37,6 +37,7 @@ The project supports multiple build configurations:
 - **`make test`**: Build performance test programs
 - **`make test-seq`**: Build sequence tracking test programs
 - **`make clean`**: Remove build artifacts
+- **`make distclean`**: Remove all build artifacts and dependencies
 
 ## Versions and Usage
 
@@ -252,6 +253,11 @@ sudo ./build/loader loader.test.conf
 
 ./isolated_performance_test.sh peer.conf 2 US 500
 # 2 peers, userspace test type, 500 requests per peer
+
+# With baseline RTT subtraction for processing time analysis
+BASELINE_RTT=$(./get_avg_rtt.sh 2001:db8::1 100 ns | tail -1)
+./isolated_performance_test.sh peer.conf 3 XDP 1000 $BASELINE_RTT
+# 3 peers, XDP test type, 1000 requests per peer, with baseline RTT subtraction
 ```
 
 **Features:**
@@ -262,6 +268,7 @@ sudo ./build/loader loader.test.conf
 - **IPv6 forwarding**: Proper IPv6 routing configuration for namespace connectivity
 - **Nanosecond precision**: All timing measurements use nanosecond precision
 - **Updated argument format**: Uses new named argument interface for test programs
+- **Baseline RTT support**: Optional baseline RTT subtraction for processing time isolation
 
 ### Sequence Tracking Test Programs
 

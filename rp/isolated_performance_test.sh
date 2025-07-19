@@ -1,20 +1,23 @@
 #!/bin/bash
 
-# Usage: ./isolated_performance_test.sh <config_file> [num_peers] [test_mode] [num_requests]
+# Usage: ./isolated_performance_test.sh <config_file> [num_peers] [test_mode] [num_requests] [baseline_rtt_ns]
 # 
 # Arguments:
 #   config_file:     Configuration file (required)
 #   num_peers:       Number of peer namespaces (default: 3)
 #   test_mode:       Test type: XDP, TC, or US (default: US)
 #   num_requests:    Number of requests per peer (default: test suite)
+#   baseline_rtt_ns: Baseline RTT in nanoseconds to subtract from measurements (optional)
 #
 # Examples:
 #   ./isolated_performance_test.sh peer.conf 3 XDP 1000
 #   ./isolated_performance_test.sh peer.conf 5 TC
+#   ./isolated_performance_test.sh peer.conf 3 XDP 1000 250000000  # with 250ms baseline RTT
 CONFIG_FILE=${1:-"peer.conf"}
 NUM_PEERS=${2:-3}
 TEST_MODE=${3:-"US"} 
 NUM_REQUESTS=${4:-""}  # Optional: number of requests per peer
+BASELINE_RTT_NS=${5:-""}  # Optional: baseline RTT in nanoseconds
 BASE_NET="2a01:4f9:c013:cf48"  # Use your actual network prefix: For my certain use case !
 START_IP=1000  # Use simpler numbers to avoid conflicts with existing ::1
                   # IPv6 /64 subnet has 18 quintillion addresses, so this is very safe
@@ -55,6 +58,16 @@ if [ -n "$NUM_REQUESTS" ]; then
 else
     PEER_ARGS="--config $CONFIG_FILE --test-type $TEST_MODE --no-file"
     echo "Using default test suite"
+fi
+
+# Add baseline RTT argument if provided
+if [ -n "$BASELINE_RTT_NS" ]; then
+    if [[ ! "$BASELINE_RTT_NS" =~ ^[0-9]+$ ]] || [ "$BASELINE_RTT_NS" -le 0 ]; then
+        echo "Error: BASELINE_RTT_NS must be a positive integer (nanoseconds), got: '$BASELINE_RTT_NS'"
+        exit 1
+    fi
+    PEER_ARGS="$PEER_ARGS --baseline-rtt $BASELINE_RTT_NS"
+    echo "Using baseline RTT: $BASELINE_RTT_NS ns"
 fi
 
 cleanup() {
