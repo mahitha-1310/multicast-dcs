@@ -54,7 +54,7 @@ typedef struct
 } recv_thread_data_t;
 
 
-int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt_ns);
+int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt_ns, int no_file_output);
 void* send_thread(void* arg);
 void* recv_thread(void* arg);
 
@@ -90,7 +90,7 @@ int main(int argc, char *argv[])
         
         FILE *output_file = create_file_common(&config, "");
         
-        return run_test(config.num_joins, config.rp_addr, output_file, config.test_type, config.delay_ms, config.baseline_rtt_ns);
+        return run_test(config.num_joins, config.rp_addr, output_file, config.test_type, config.delay_ms, config.baseline_rtt_ns, config.no_file_output);
     } else {
         printf("  Mode: Test suite (10, 100, 1K, 10K, 100K messages)\n\n");
         
@@ -124,7 +124,7 @@ int main(int argc, char *argv[])
         
         for (int i = 0; i < TEST_SUITE_COUNT; i++) {
             printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, TEST_SUITE_COUNT, TEST_SUITE_SIZES[i]);
-            int result = run_test(TEST_SUITE_SIZES[i], config.rp_addr, suite_results_file, config.test_type, config.delay_ms, config.baseline_rtt_ns);
+            int result = run_test(TEST_SUITE_SIZES[i], config.rp_addr, suite_results_file, config.test_type, config.delay_ms, config.baseline_rtt_ns, config.no_file_output);
             if (result != EXIT_SUCCESS) {
                 fprintf(stderr, "Test failed with %d JOIN messages\n", TEST_SUITE_SIZES[i]);
                 if (suite_results_file) fclose(suite_results_file);
@@ -261,7 +261,7 @@ void* recv_thread(void* arg)
   return NULL;
 }
 
-int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt_ns)
+int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt_ns, int no_file_output)
 {
   int sockfd;
   int is_suite_test = (results_file != NULL);
@@ -359,7 +359,7 @@ int run_test(int num_joins, const char *rp_addr, FILE *results_file, const char 
   FILE *output_file = results_file;
   int should_close_file = 0;
 
-  if (!is_suite_test)
+  if (!is_suite_test && !no_file_output)
   {
     if (mkdir("results", 0755) != 0 && errno != EEXIST)
     {

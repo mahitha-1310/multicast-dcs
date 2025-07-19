@@ -60,7 +60,7 @@ typedef struct
 
 
 
-int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt_ns);
+int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt_ns, int no_file_output);
 void *send_thread_seq(void *arg);
 void *recv_thread_seq(void *arg);
 
@@ -96,7 +96,7 @@ int main(int argc, char *argv[])
         
         FILE *output_file = create_file_common(&config, "_seq");
         
-        int result = run_test_seq(config.num_joins, config.rp_addr, output_file, config.test_type, config.delay_ms, config.baseline_rtt_ns);
+        int result = run_test_seq(config.num_joins, config.rp_addr, output_file, config.test_type, config.delay_ms, config.baseline_rtt_ns, config.no_file_output);
         
         if (output_file) {
             fclose(output_file);
@@ -128,7 +128,7 @@ int main(int argc, char *argv[])
         
         for (int i = 0; i < TEST_SUITE_COUNT; i++) {
             printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, TEST_SUITE_COUNT, TEST_SUITE_SIZES[i]);
-            int result = run_test_seq(TEST_SUITE_SIZES[i], config.rp_addr, results_file, config.test_type, config.delay_ms, config.baseline_rtt_ns);
+            int result = run_test_seq(TEST_SUITE_SIZES[i], config.rp_addr, results_file, config.test_type, config.delay_ms, config.baseline_rtt_ns, config.no_file_output);
             if (result != EXIT_SUCCESS) {
                 fprintf(stderr, "Test failed with %d JOIN messages\n", TEST_SUITE_SIZES[i]);
                 if (results_file) fclose(results_file);
@@ -151,8 +151,9 @@ int main(int argc, char *argv[])
     }
 }
 
-int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt_ns)
+int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt_ns, int no_file_output)
 {
+  (void)no_file_output; // Suppress unused parameter warning - file creation handled in main
   struct sockaddr_in6 dest_addr;
   int sockfd;
 
