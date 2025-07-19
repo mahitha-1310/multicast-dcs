@@ -64,7 +64,14 @@ cleanup() {
         sudo ip link del veth$i 2>/dev/null || true
         # Remove host routes to namespace
         sudo ip -6 route del ${BASE_NET}::$(($START_IP + $i + 1))/128 2>/dev/null || true
+        
+        # Remove iptables rules for this veth pair
+        sudo ip6tables -D FORWARD -i veth$i -j ACCEPT 2>/dev/null || true
+        sudo ip6tables -D FORWARD -o veth$i -j ACCEPT 2>/dev/null || true
     done
+    
+    # Remove general forwarding rule (only if we added it)
+    sudo ip6tables -D FORWARD -p all -j ACCEPT 2>/dev/null || true
 }
 
 trap cleanup EXIT
@@ -90,6 +97,11 @@ for i in $(seq 1 $NUM_PEERS); do
     # Enable IPv6 forwarding WITHIN the namespace (crucial for IPv6)
     sudo ip netns exec peer$i sysctl -w net.ipv6.conf.all.forwarding=1 > /dev/null
     
+    # Configure additional IPv6 settings within namespace
+    sudo ip netns exec peer$i sysctl -w net.ipv6.conf.all.accept_redirects=1 > /dev/null 2>&1 || true
+    sudo ip netns exec peer$i sysctl -w net.ipv6.conf.all.accept_ra=1 > /dev/null 2>&1 || true
+    sudo ip netns exec peer$i sysctl -w net.ipv6.conf.veth$i-peer.accept_redirects=1 > /dev/null 2>&1 || true
+    
     sudo ip netns exec peer$i ip -6 route add default via ${BASE_NET}::$(($START_IP + $i))
     
     echo "Peer$i: ${BASE_NET}::$(($START_IP + $i + 1))"
@@ -103,12 +115,34 @@ sudo sysctl -w net.ipv6.conf.default.forwarding=1 > /dev/null
 # Enable forwarding specifically on physical interface
 sudo sysctl -w net.ipv6.conf.eth0.forwarding=1 > /dev/null
 
-# Add routes on host for each peer network
+# Add routes on host for each peer network and configure iptables
 for i in $(seq 1 $NUM_PEERS); do
     sudo ip -6 route add ${BASE_NET}::$(($START_IP + $i + 1))/128 dev veth$i
     # Enable forwarding on each veth interface
     sudo sysctl -w net.ipv6.conf.veth$i.forwarding=1 > /dev/null 2>&1 || true
+    
+    # Add iptables rules to allow forwarding for this veth pair
+    sudo ip6tables -A FORWARD -i veth$i -j ACCEPT 2>/dev/null || true
+    sudo ip6tables -A FORWARD -o veth$i -j ACCEPT 2>/dev/null || true
 done
+
+# Add general IPv6 forwarding rules
+echo "Configuring IPv6 iptables for forwarding..."
+sudo ip6tables -A FORWARD -p all -j ACCEPT 2>/dev/null || true
+
+# Disable IPv6 source validation (uRPF) which can block packets from virtual addresses
+echo "Disabling IPv6 source validation..."
+sudo sysctl -w net.ipv6.conf.all.accept_redirects=1 > /dev/null 2>&1 || true
+sudo sysctl -w net.ipv6.conf.default.accept_redirects=1 > /dev/null 2>&1 || true
+
+# Enable IPv6 neighbor discovery
+sudo sysctl -w net.ipv6.conf.all.accept_ra=1 > /dev/null 2>&1 || true
+sudo sysctl -w net.ipv6.conf.default.accept_ra=1 > /dev/null 2>&1 || true
+
+echo "Network configuration completed."
+echo "IPv6 forwarding status: $(cat /proc/sys/net/ipv6/conf/all/forwarding)"
+echo "Active IPv6 routes:"
+sudo ip -6 route show | grep "${BASE_NET}" | head -3
 
 # Create synchronization mechanism
 SYNC_PIPE="/tmp/peer_sync_$$"
