@@ -21,24 +21,8 @@ typedef enum
   MESH_LEAVE_ACK = 13,
   MESH_LEAVE_FAIL = 14,
   MESH_KEEP_ALIVE = 15,
-  MESH_KEEP_ALIVE_ACK = 16
+  MESH_KEEP_ALIVE_ACK = 16,
+  DATA_PLANE = 17
 } MCDS_T;
-
-// typedef enum
-// {
-//   ADDR_FAMILY_UNSPEC = 0,
-//   ADDR_FAMILY_IPV4 = AF_INET,
-//   ADDR_FAMILY_IPV6 = AF_INET6
-// } ADDR_FAMILY_T;
-
-// typedef struct
-// {
-//   ADDR_FAMILY_T family;
-//   union
-//   {
-//     struct in_addr ipv4;
-//     struct in6_addr ipv6;
-//   } addr;
-// } ip_addr_t;
 
 #endif

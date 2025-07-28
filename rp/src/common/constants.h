@@ -30,5 +30,6 @@
 #define RP_LIST_PIN_PATH BPF_PIN_BASE_PATH "/rp_list"
 #define IFACE_COUNTER_PIN_PATH BPF_PIN_BASE_PATH "/iface_counter"
 #define IFACE_COUNTER_RP_PIN_PATH BPF_PIN_BASE_PATH "/iface_counter_rp"
+#define MULTICAST_ADDR_PIN_PATH BPF_PIN_BASE_PATH "/multicast_addr_map"
 
 #endif

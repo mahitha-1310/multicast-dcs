@@ -21,5 +21,6 @@ DEFINE_BPF_HASH_MAP(peer_list, struct ip_ifindex, __u64, MAX_ENTRIES);
 DEFINE_BPF_HASH_MAP(rp_list, struct ip_ifindex, __u64, MAX_ENTRIES_MESH);
 DEFINE_BPF_HASH_MAP(iface_counter, __u32, __u32, MAX_IFACES);
 DEFINE_BPF_HASH_MAP(iface_counter_rp, __u32, __u32, MAX_IFACES);
+DEFINE_BPF_HASH_MAP(multicast_addr_map, __u32, struct in6_addr, 1);
 
 #endif

@@ -165,7 +165,7 @@ int main(int argc, char *argv[])
   {
     struct sockaddr_in6 src_addr = {};
     char src_ip[INET6_ADDRSTRLEN] = {};
-    mcds_i msg = {};
+    mcds_i *msg = NULL;
 
     if (recv_mcds_message(global_sockfd, &msg, &src_addr, src_ip, sizeof(src_ip), 1) < 0)
     {
@@ -174,7 +174,7 @@ int main(int argc, char *argv[])
     }
 
     pthread_mutex_lock(&rp_mutex);
-    MCDS_T response = message_callback(msg, &src_addr, src_ip);
+    MCDS_T response = message_callback(*msg, &src_addr, src_ip);
     pthread_mutex_unlock(&rp_mutex);
 
     send_mcds_message(global_sockfd, &src_addr, response, src_ip, 1);

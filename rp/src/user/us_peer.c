@@ -98,11 +98,11 @@ int main(int argc, char *argv[])
     {
       struct sockaddr_in6 src_addr = {};
       char src_ip[INET6_ADDRSTRLEN];
-      mcds_i msg;
+      mcds_i *msg = NULL;
 
       if (recv_mcds_message(sockfd, &msg, &src_addr, src_ip, sizeof(src_ip), 1) == 0)
       {
-        printf("Received packet from [%s]: state=%d\n", src_ip, msg.state);
+        printf("Received packet from [%s]: state=%d\n", src_ip, msg->state);
       }
     }
   }

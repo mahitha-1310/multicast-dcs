@@ -218,14 +218,14 @@ void* recv_thread(void* arg)
     {
       struct sockaddr_in6 src_addr = {};
       char src_ip[INET6_ADDRSTRLEN];
-      mcds_i msg;
+      mcds_i *msg = NULL;
       struct timespec recv_time;
 
       clock_gettime(CLOCK_MONOTONIC, &recv_time);
 
       if (recv_mcds_message_test(data->sockfd, &msg, &src_addr, src_ip, sizeof(src_ip)) == 0)
       {
-        if (msg.state == JOIN_ACK)
+        if (msg->state == JOIN_ACK)
         {
           pthread_mutex_lock(data->stats_mutex);
           

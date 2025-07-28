@@ -230,10 +230,33 @@
             }                                                                             \
             return TC_ACT_SHOT;                                                           \
         }                                                                                 \
+        else if (msg.state == DATA_PLANE)                                                 \
+        {                                                                                 \
+            /* Check if sender is in peer list */                                         \
+            __u64 *peer_ts = bpf_map_lookup_elem(&peer_map, &key);                        \
+            if (!peer_ts)                                                                 \
+                return TC_ACT_SHOT;                                                       \
                                                                                           \
-        __u64 *peer_ts = bpf_map_lookup_elem(&peer_map, &key);                            \
-        if (!peer_ts)                                                                     \
+            /* Get multicast address from BPF map */                                      \
+            __u32 mc_key = 0;                                                            \
+            struct in6_addr *multicast_addr = bpf_map_lookup_elem(&multicast_addr_map, &mc_key); \
+            if (!multicast_addr)                                                          \
+                return TC_ACT_SHOT;                                                       \
+                                                                                          \
+            /* Modify packet destination to multicast address */                          \
+            ip6h->daddr = *multicast_addr;                                                \
+                                                                                          \
+            /* Iterate through interface counter map to find active interfaces */         \
+            for (__u32 i = 1; i <= MAX_IFACES && i < 64; i++) {                          \
+                __u32 *count = bpf_map_lookup_elem(&counter_map, &i);                     \
+                if (count && *count > 0) {                                               \
+                    /* Clone packet to this interface with multicast destination */       \
+                    bpf_clone_redirect(skb, i, 0);                                        \
+                }                                                                         \
+            }                                                                             \
+            /* Drop original packet after cloning */                                      \
             return TC_ACT_SHOT;                                                           \
+        }                                                                                 \
                                                                                           \
         return TC_ACT_SHOT;                                                               \
     }

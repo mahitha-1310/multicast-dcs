@@ -24,6 +24,7 @@ static pthread_mutex_t peer_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 static int peer_list_fd = -1;
 static int interface_counter_fd = -1;
+static int multicast_addr_fd = -1;
 
 static int initialize_and_pin_bpf_maps()
 {
@@ -46,7 +47,38 @@ static int initialize_and_pin_bpf_maps()
     return -1;
   }
 
+  multicast_addr_fd = create_bpf_hash_map("multicast_addr_map",
+                                          sizeof(__u32), sizeof(struct in6_addr),
+                                          1, MULTICAST_ADDR_PIN_PATH, 1);
+  if (multicast_addr_fd < 0)
+  {
+    printf("Failed to create and pin multicast address BPF map\n");
+    close(peer_list_fd);
+    close(interface_counter_fd);
+    return -1;
+  }
+
   printf("BPF maps created and pinned successfully\n");
+  return 0;
+}
+
+static int set_multicast_address(const char *multicast_addr_str)
+{
+  struct sockaddr_in6 multicast_addr = {0};
+  if (parse_ipv6_address(multicast_addr_str, &multicast_addr) < 0)
+  {
+    printf("Failed to parse multicast address: %s\n", multicast_addr_str);
+    return -1;
+  }
+
+  __u32 key = 0; // Single entry map
+  if (bpf_map_update_elem(multicast_addr_fd, &key, &multicast_addr.sin6_addr, BPF_ANY) < 0)
+  {
+    printf("Failed to update multicast address in BPF map\n");
+    return -1;
+  }
+
+  printf("Multicast address %s stored in BPF map\n", multicast_addr_str);
   return 0;
 }
 
@@ -130,6 +162,11 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
 
+  if (set_multicast_address(rp_group_addr) < 0)
+  {
+    return EXIT_FAILURE;
+  }
+
   global_sockfd = create_ipv6_raw_socket(IP_PORT, 1);
   if (global_sockfd < 0)
   {
@@ -154,6 +191,8 @@ int main(int argc, char *argv[])
     close(peer_list_fd);
   if (interface_counter_fd >= 0)
     close(interface_counter_fd);
+  if (multicast_addr_fd >= 0)
+    close(multicast_addr_fd);
 
   return EXIT_SUCCESS;
 }

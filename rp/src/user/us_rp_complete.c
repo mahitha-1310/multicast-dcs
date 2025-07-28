@@ -120,6 +120,42 @@ MCDS_T message_callback(mcds_i msg, struct sockaddr_in6 *src_addr, char *src_ip)
   }
 }
 
+static int handle_data_plane_fanout(mcds_i *data_msg, struct sockaddr_in6 *src_addr, const char *src_ip, const char *multicast_addr)
+{
+  struct in6_addr sender_ip = src_addr->sin6_addr;
+  uint32_t sender_ifindex = src_addr->sin6_scope_id;
+
+  // Check if sender is authorized (in peer list)
+  int sender_idx = find_peer_t(peers, peer_count, &sender_ip, sender_ifindex);
+  if (sender_idx < 0)
+  {
+    printf("DATA_PLANE from %s but not found in peer list - dropping\n", src_ip);
+    return -1;
+  }
+
+  printf("DATA_PLANE from %s - fanout to multicast %s\n", src_ip, multicast_addr);
+
+  // Parse multicast destination address
+  struct sockaddr_in6 multicast_dest = {};
+  multicast_dest.sin6_family = AF_INET6;
+  if (inet_pton(AF_INET6, multicast_addr, &multicast_dest.sin6_addr) <= 0)
+  {
+    printf("Failed to parse multicast address: %s\n", multicast_addr);
+    return -1;
+  }
+
+  // Send data plane message to multicast address
+  if (send_data_plane_message(global_sockfd, &multicast_dest, data_msg->data,
+                             data_msg->data_length, multicast_addr, 1) < 0)
+  {
+    printf("Failed to fanout DATA_PLANE message to multicast %s\n", multicast_addr);
+    return -1;
+  }
+
+  printf("Successfully fanned out to multicast %s\n", multicast_addr);
+  return 0;
+}
+
 static void print_status()
 {
   printf("\n=== Current Status ===\n");
@@ -187,7 +223,7 @@ int main(int argc, char *argv[])
   {
     struct sockaddr_in6 src_addr = {};
     char src_ip[INET6_ADDRSTRLEN] = {};
-    mcds_i msg = {};
+    mcds_i *msg = NULL;
 
     if (recv_mcds_message(global_sockfd, &msg, &src_addr, src_ip, sizeof(src_ip), 1) < 0)
     {
@@ -196,10 +232,24 @@ int main(int argc, char *argv[])
     }
 
     pthread_mutex_lock(&peer_mutex);
-    MCDS_T response = message_callback(msg, &src_addr, src_ip);
-    pthread_mutex_unlock(&peer_mutex);
 
-    send_mcds_message(global_sockfd, &src_addr, response, src_ip, 1);
+    if (msg->state == DATA_PLANE)
+    {
+      // Handle DATA_PLANE message with fanout function
+      handle_data_plane_fanout(msg, &src_addr, src_ip, rp_group_addr);
+    }
+    else
+    {
+      // Handle regular MCDS message
+      MCDS_T response = message_callback(*msg, &src_addr, src_ip);
+
+      if (response != ERROR)
+      {
+        send_mcds_message(global_sockfd, &src_addr, response, src_ip, 1);
+      }
+    }
+
+    pthread_mutex_unlock(&peer_mutex);
 
     // Print status periodically
     static int msg_count = 0;

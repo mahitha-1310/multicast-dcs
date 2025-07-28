@@ -23,6 +23,13 @@ struct {
     __type(value, __u32);
 } iface_counter SEC(".maps");
 
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, struct in6_addr);
+} multicast_addr_map SEC(".maps");
+
 // TC worst-case test program
 SEC("tc")
 int test_rp_router(struct __sk_buff *skb)
@@ -54,13 +61,41 @@ int test_rp_router(struct __sk_buff *skb)
 
   __builtin_memcpy(&msg, payload, sizeof(mcds_i));
 
-  // Only handle JOIN messages
-  if (msg.state != JOIN)
+  // Handle JOIN and DATA_PLANE messages
+  if (msg.state != JOIN && msg.state != DATA_PLANE)
     return TC_ACT_OK;
 
   struct ip_ifindex key = {
       .ip = ip6h->saddr,
       .ifindex = skb->ifindex};
+
+  if (msg.state == DATA_PLANE)
+  {
+    // Check if sender is in peer list
+    __u64 *peer_ts = bpf_map_lookup_elem(&peer_list, &key);
+    if (!peer_ts)
+      return TC_ACT_SHOT;
+
+    // Get multicast address from BPF map
+    __u32 mc_key = 0;
+    struct in6_addr *multicast_addr = bpf_map_lookup_elem(&multicast_addr_map, &mc_key);
+    if (!multicast_addr)
+      return TC_ACT_SHOT;
+
+    // Modify packet destination to multicast address
+    ip6h->daddr = *multicast_addr;
+
+    // Iterate through interface counter map to find active interfaces
+    for (__u32 i = 1; i <= MAX_IFACES && i < 64; i++) {
+      __u32 *count = bpf_map_lookup_elem(&iface_counter, &i);
+      if (count && *count > 0) {
+        // Clone packet to this interface with multicast destination
+        bpf_clone_redirect(skb, i, 0);
+      }
+    }
+    // Drop original packet after cloning
+    return TC_ACT_SHOT;
+  }
 
   // Test scenario: Always do read + write operations for consistent testing
   __u64 *existing_ts = bpf_map_lookup_elem(&peer_list, &key);
