@@ -182,7 +182,27 @@ int main(int argc, char *argv[])
   }
 
   printf("Keep-alive thread started to %s\n", rp_group_addr);
-  printf("RP daemon started - BPF maps pinned and keep-alive thread running\n");
+
+  // Setup BPF garbage collection thread
+  gc_bpf_config_t gc_config = {
+      .peer_list_fd = peer_list_fd,
+      .interface_counter_fd = interface_counter_fd,
+      .mutex = &peer_mutex,
+      .threshold_seconds = GC_THRESHOLD_PEERS,
+      .interval_seconds = GC_INTERVAL
+  };
+
+  pthread_t gc_tid;
+  if (start_bpf_garbage_collector(&gc_tid, &gc_config) != 0)
+  {
+    fprintf(stderr, "Failed to create BPF garbage collection thread\n");
+    close(global_sockfd);
+    return EXIT_FAILURE;
+  }
+
+  printf("BPF garbage collection thread started (interval: %d seconds, threshold: %d seconds)\n", 
+         GC_INTERVAL, GC_THRESHOLD_PEERS);
+  printf("RP daemon started - BPF maps pinned and threads running\n");
 
   pthread_join(keepalive_tid, NULL);
 

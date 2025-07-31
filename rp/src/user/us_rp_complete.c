@@ -219,6 +219,30 @@ int main(int argc, char *argv[])
 
   printf("Keep-alive thread started to %s\n", rp_group_addr);
 
+  // Setup garbage collection thread
+  gc_userspace_config_t gc_config = {
+      .participants_array = peers,
+      .participant_count = &peer_count,
+      .interface_counters = interface_counters,
+      .counter_count = &iface_counter_count,
+      .participant_size = sizeof(peer_t),
+      .counter_size = sizeof(peer_iface_counter_t),
+      .mutex = &peer_mutex,
+      .threshold_seconds = GC_THRESHOLD_PEERS,
+      .interval_seconds = GC_INTERVAL
+  };
+
+  pthread_t gc_tid;
+  if (start_userspace_garbage_collector(&gc_tid, &gc_config) != 0)
+  {
+    fprintf(stderr, "Failed to create garbage collection thread\n");
+    close(global_sockfd);
+    return EXIT_FAILURE;
+  }
+
+  printf("Garbage collection thread started (interval: %d seconds, threshold: %d seconds)\n", 
+         GC_INTERVAL, GC_THRESHOLD_PEERS);
+
   while (1)
   {
     struct sockaddr_in6 src_addr = {};
