@@ -7,11 +7,11 @@ PROTOCOL="222"
 [ -z "$INTERFACE" ] && { echo "Usage: $0 <interface>"; exit 1; }
 
 # Create results directory
-mkdir -p results
+mkdir -p ../results
 
 # Generate filename with human readable timestamp
 TIMESTAMP=$(date +"%Y-%m-%d_%H-%M-%S")
-STATS_FILE="results/${INTERFACE}_${TIMESTAMP}_tcpdump_count.txt"
+STATS_FILE="../results/${INTERFACE}_${TIMESTAMP}_tcpdump_count.txt"
 
 echo "Monitoring IP protocol $PROTOCOL on $INTERFACE..."
 echo "Press Ctrl+C to stop and generate stats"
