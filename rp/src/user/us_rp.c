@@ -18,6 +18,7 @@
 #include "../common/constants.h"
 #include "../interface/mcds.h"
 #include "../interface/types.h"
+#include "../common/mcds.h"
 
 static int global_sockfd = -1;
 static pthread_mutex_t peer_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -82,61 +83,6 @@ static int set_multicast_address(const char *multicast_addr_str)
   return 0;
 }
 
-void *keepalive_thread(void *arg)
-{
-  const char *group_addr = (const char *)arg;
-  struct sockaddr_in6 multicast_dest = {0};
-
-  multicast_dest.sin6_family = AF_INET6;
-  if (parse_ipv6_address(group_addr, &multicast_dest) < 0)
-  {
-    printf("Failed to parse keep-alive multicast address: %s\n", group_addr);
-    return NULL;
-  }
-
-  while (1)
-  {
-    sleep(KEEP_ALIVE_INTERVAL);
-
-    pthread_mutex_lock(&peer_mutex);
-
-    __u32 ifindex = 0;
-    __u32 next_ifindex;
-    __u32 peer_count;
-    int active_ifaces = 0;
-
-    while (bpf_map_get_next_key(interface_counter_fd, &ifindex, &next_ifindex) == 0)
-    {
-      if (bpf_map_lookup_elem(interface_counter_fd, &next_ifindex, &peer_count) == 0 && peer_count > 0)
-      {
-        multicast_dest.sin6_scope_id = next_ifindex;
-
-        printf("Sending keep-alive to interface %d (multicast group %s)\n",
-               next_ifindex, group_addr);
-
-        if (send_mcds_message(global_sockfd, &multicast_dest, KEEP_ALIVE, group_addr, 1) < 0)
-        {
-          printf("Failed to send keep-alive to interface %d\n", next_ifindex);
-        }
-        active_ifaces++;
-      }
-      ifindex = next_ifindex;
-    }
-
-    if (active_ifaces > 0)
-    {
-      printf("Sent keep-alive messages to %d active interfaces\n", active_ifaces);
-    }
-    else
-    {
-      printf("DEBUG: No active interfaces found - BPF hash map is empty, no keep-alive messages sent\n");
-    }
-
-    pthread_mutex_unlock(&peer_mutex);
-  }
-
-  return NULL;
-}
 
 int main(int argc, char *argv[])
 {
@@ -185,11 +131,12 @@ int main(int argc, char *argv[])
 
   // Setup BPF garbage collection thread
   gc_bpf_config_t gc_config = {
-      .peer_list_fd = peer_list_fd,
-      .interface_counter_fd = interface_counter_fd,
+      .peer_map_fd = &peer_list_fd,
+      .counter_map_fd = &interface_counter_fd,
       .mutex = &peer_mutex,
       .threshold_seconds = GC_THRESHOLD_PEERS,
-      .interval_seconds = GC_INTERVAL
+      .interval_seconds = GC_INTERVAL,
+      .participant_type = "peer"
   };
 
   pthread_t gc_tid;
