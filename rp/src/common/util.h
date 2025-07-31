@@ -100,7 +100,7 @@ int send_data_plane_message(int sockfd, const struct sockaddr_in6 *dest, const u
 
 int recv_mcds_message(int sockfd, mcds_i **out_msg, struct sockaddr_in6 *out_src, char *out_ip, size_t ip_buf_len, int verbose)
 {
-  static char recv_buf[1500];
+  static char recv_buf[9000];  // Increased
   socklen_t src_len = sizeof(*out_src);
 
   unsigned long recv_len = recvfrom(sockfd, recv_buf, sizeof(recv_buf), 0,

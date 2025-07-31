@@ -27,8 +27,18 @@ static inline int create_ipv6_raw_socket(int protocol, int verbose)
         perror("Failed to create IPv6 raw socket");
         return -1;
     }
+    
+    // Configure large socket buffers for high-throughput testing
+    int buf_size = 16 * 1024 * 1024;  // 16MB
+    if (setsockopt(sockfd, SOL_SOCKET, SO_RCVBUF, &buf_size, sizeof(buf_size)) < 0) {
+        perror("Failed to set SO_RCVBUF");
+    }
+    if (setsockopt(sockfd, SOL_SOCKET, SO_SNDBUF, &buf_size, sizeof(buf_size)) < 0) {
+        perror("Failed to set SO_SNDBUF");
+    }
+    
     if (verbose) {
-        printf("Created IPv6 raw socket with protocol %d\n", protocol);
+        printf("Created IPv6 raw socket with protocol %d (16MB buffers)\n", protocol);
     }
     return sockfd;
 }
