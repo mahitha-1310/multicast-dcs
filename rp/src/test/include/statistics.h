@@ -62,76 +62,7 @@ typedef struct {
     uint64_t bucket_width_ns;     // Width of each bucket
 } histogram_t;
 
-// Function declarations
-
-/**
- * Initialize advanced statistics structure
- * @param stats Pointer to statistics structure
- * @param initial_capacity Initial capacity for sample storage
- * @return 0 on success, -1 on failure
- */
-int init_advanced_statistics(advanced_statistics_t *stats, size_t initial_capacity);
-
-/**
- * Clean up and free advanced statistics structure
- * @param stats Pointer to statistics structure
- */
-void cleanup_advanced_statistics(advanced_statistics_t *stats);
-
-/**
- * Add a new RTT sample (thread-safe)
- * @param stats Pointer to statistics structure
- * @param rtt_ns RTT sample in nanoseconds
- * @return 0 on success, -1 on failure
- */
-int add_rtt_sample(advanced_statistics_t *stats, uint64_t rtt_ns);
-
-/**
- * Record a timeout failure (thread-safe)
- * @param stats Pointer to statistics structure
- */
-void record_timeout_failure(advanced_statistics_t *stats);
-
-/**
- * Calculate all advanced statistics (call after data collection complete)
- * This function performs sorting and intensive calculations
- * @param stats Pointer to statistics structure
- * @return 0 on success, -1 on failure
- */
-int calculate_advanced_statistics(advanced_statistics_t *stats);
-
-/**
- * Calculate percentile from sorted array
- * @param sorted_samples Sorted array of RTT samples
- * @param count Number of samples
- * @param percentile Percentile to calculate (0.0 to 1.0)
- * @return Percentile value in nanoseconds
- */
-uint64_t calculate_percentile(const uint64_t *sorted_samples, size_t count, double percentile);
-
-/**
- * Calculate mode using histogram approach
- * @param samples Array of RTT samples
- * @param count Number of samples
- * @param bucket_width_ns Width of histogram buckets in nanoseconds
- * @return Mode value (midpoint of most frequent bucket)
- */
-uint64_t calculate_mode_histogram(const uint64_t *samples, size_t count, uint64_t bucket_width_ns);
-
-/**
- * Print comprehensive statistics to console
- * @param stats Pointer to calculated statistics structure
- * @param baseline_rtt_ns Baseline RTT for adjustment (0 for no adjustment)
- */
-void print_advanced_statistics(const advanced_statistics_t *stats, uint64_t baseline_rtt_ns);
-
-/**
- * Write comprehensive statistics to file  
- * @param file File handle for output
- * @param stats Pointer to calculated statistics structure
- * @param baseline_rtt_ns Baseline RTT for adjustment (0 for no adjustment)
- */
-void write_advanced_statistics_file(FILE *file, const advanced_statistics_t *stats, uint64_t baseline_rtt_ns);
+// All functions implemented as static inline below
 
 // Utility macros for common statistical calculations
 

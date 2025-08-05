@@ -27,10 +27,6 @@ RP = $(BUILD_DIR)/rp
 RPA = $(BUILD_DIR)/rpa
 RP_COMPLETE = $(BUILD_DIR)/rp_complete
 RPA_COMPLETE = $(BUILD_DIR)/rpa_complete
-TEST_PEER = $(BUILD_DIR)/test_peer
-TEST_RP = $(BUILD_DIR)/test_rp
-TEST_XDP_RP = $(BUILD_DIR)/test_xdp_rp.o
-TEST_TC_RP = $(BUILD_DIR)/test_tc_rp.o
 TEST_PEER_SEQ = $(BUILD_DIR)/test_peer_seq
 TEST_RP_SEQ = $(BUILD_DIR)/test_rp_seq
 TEST_XDP_RP_SEQ = $(BUILD_DIR)/test_xdp_rp_seq.o
@@ -46,15 +42,11 @@ RP_SOURCES = $(USER_DIR)/us_rp.c
 RPA_SOURCES = $(USER_DIR)/us_rpa.c
 RP_COMPLETE_SOURCES = $(USER_DIR)/us_rp_complete.c
 RPA_COMPLETE_SOURCES = $(USER_DIR)/us_rpa_complete.c
-TEST_PEER_SOURCES = $(TEST_DIR)/test_peer.c
-TEST_RP_SOURCES = $(TEST_DIR)/test_rp.c
-TEST_XDP_RP_SOURCES = $(TEST_DIR)/test_xdp_rp.c
-TEST_TC_RP_SOURCES = $(TEST_DIR)/test_tc_rp.c
-TEST_PEER_SEQ_SOURCES = $(TEST_DIR)/test_peer_seq.c $(TEST_DIR)/test_utils.c
-TEST_RP_SEQ_SOURCES = $(TEST_DIR)/test_rp_seq.c $(TEST_DIR)/test_utils.c
+TEST_PEER_SEQ_SOURCES = $(TEST_DIR)/test_peer_seq.c
+TEST_RP_SEQ_SOURCES = $(TEST_DIR)/test_rp_seq.c
 TEST_XDP_RP_SEQ_SOURCES = $(TEST_DIR)/test_xdp_rp_seq.c
 TEST_TC_RP_SEQ_SOURCES = $(TEST_DIR)/test_tc_rp_seq.c
-COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h)
+COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h) $(wildcard $(TEST_DIR)/include/*.h)
 
 .DEFAULT_GOAL := userspace
 
@@ -127,29 +119,14 @@ $(RPA_COMPLETE): $(RPA_COMPLETE_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) depend
 	@echo "Building rpa_complete: $@"
 	$(CC) $(CFLAGS) -pthread $(RPA_COMPLETE_SOURCES) -o $@ $(LDFLAGS)
 
-$(TEST_PEER): $(TEST_PEER_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
-	@echo "Building test_peer: $@"
-	$(CC) $(CFLAGS) $(TEST_PEER_SOURCES) -o $@ $(LDFLAGS) -lm
-
-$(TEST_RP): $(TEST_RP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
-	@echo "Building test_rp: $@"
-	$(CC) $(CFLAGS) $(TEST_RP_SOURCES) -o $@ $(LDFLAGS)
-
-$(TEST_XDP_RP): $(TEST_XDP_RP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
-	@echo "Building test XDP program: $@"
-	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(TEST_XDP_RP_SOURCES) -o $@
-
-$(TEST_TC_RP): $(TEST_TC_RP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
-	@echo "Building test TC program: $@"
-	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(TEST_TC_RP_SOURCES) -o $@
 
 $(TEST_PEER_SEQ): $(TEST_PEER_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 	@echo "Building test_peer_seq: $@"
-	$(CC) $(CFLAGS) $(TEST_PEER_SEQ_SOURCES) -o $@ $(LDFLAGS) -lm -pthread
+	$(CC) $(CFLAGS) -I$(TEST_DIR)/include $(TEST_PEER_SEQ_SOURCES) -o $@ $(LDFLAGS) -lm -pthread
 
 $(TEST_RP_SEQ): $(TEST_RP_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 	@echo "Building test_rp_seq: $@"
-	$(CC) $(CFLAGS) $(TEST_RP_SEQ_SOURCES) -o $@ $(LDFLAGS) -lm
+	$(CC) $(CFLAGS) -I$(TEST_DIR)/include $(TEST_RP_SEQ_SOURCES) -o $@ $(LDFLAGS) -lm -pthread
 
 $(TEST_XDP_RP_SEQ): $(TEST_XDP_RP_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 	@echo "Building test XDP sequence program: $@"
@@ -187,13 +164,8 @@ check:
 	@find $(SRC_DIR) -name "*.c" -o -name "*.h" | head -10
 
 .PHONY: test
-test: $(TEST_PEER) $(TEST_RP) $(TEST_XDP_RP) $(TEST_TC_RP) $(LOADER)
-	@echo "Test programs built successfully in $(BUILD_DIR)/"
-	@echo "  $(TEST_PEER) - Performance test client"
-	@echo "  $(TEST_RP) - Userspace RP"
-	@echo "  $(TEST_XDP_RP) - XDP BPF RP"
-	@echo "  $(TEST_TC_RP) - TC BPF RP"
-	@echo "  $(LOADER) - BPF program loader"
+test: test-seq
+	@echo "Note: Legacy test target redirects to test-seq (sequence-aware tests)"
 
 .PHONY: test-seq
 test-seq: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_XDP_RP_SEQ) $(TEST_TC_RP_SEQ) $(LOADER)
