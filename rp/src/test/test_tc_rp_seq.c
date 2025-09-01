@@ -55,7 +55,7 @@ int rp_router(struct __sk_buff *skb)
   if (msg.state != JOIN)
     return TC_ACT_OK;
 
-  struct ip_ifindex key = {
+  ip_ifindex_t key = {
       .ip = ip6h->saddr,
       .ifindex = skb->ifindex};
 

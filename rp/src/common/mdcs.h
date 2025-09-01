@@ -16,7 +16,9 @@
 #endif
 #include "../interface/types.h"
 #include "constants.h"
+#ifndef __BPF__
 #include "network.h"
+#endif
 
 #define DEFINE_PARTICIPANT_TYPE(type_name) \
   typedef struct                           \

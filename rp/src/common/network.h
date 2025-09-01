@@ -1,6 +1,8 @@
 #ifndef NETWORK_H
 #define NETWORK_H
 
+#define _GNU_SOURCE
+#undef __USE_KERNEL_IPV6_DEFS
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -10,9 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <netinet/icmp6.h>
-#include <linux/ipv6.h>
 #include <sys/types.h>
-#include <netinet/in.h>
 #include <linux/sockios.h>
 
 static inline int create_ipv6_raw_socket(int protocol, int verbose)

@@ -16,7 +16,6 @@
 #include "mdcs.h"
 #include "../../interface/types.h"
 #include "mdcs.h"
-#include "../../common/defs.h"
 
 typedef struct
 {
