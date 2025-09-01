@@ -54,11 +54,11 @@ int rp_router(struct xdp_md *ctx)
   void *payload = (void *)(ip6h + 1);
   __builtin_memcpy(&msg, payload, sizeof(mcds_test));
 
-  if (msg.state != JOIN)
-    return XDP_DROP;
-
   lookup_key.ip = ip6h->saddr;
   lookup_key.ifindex = ctx->ingress_ifindex;
+
+  if (msg.state == JOIN)
+  {
 
   // Test scenario: Always do read + write operations for consistent testing
   __u64 *existing_ts = bpf_map_lookup_elem(&peer_list, &lookup_key);
@@ -97,15 +97,28 @@ int rp_router(struct xdp_md *ctx)
   ip6h->saddr = ip6h->daddr;
   ip6h->daddr = temp_addr;
 
-  if ((void *)(ip6h + 1) + sizeof(mcds_test) <= data_end)
-  {
-    mcds_test *response = (mcds_test *)payload;
-    response->state = JOIN_ACK;
-    response->sequence = msg.sequence;
-    response->timestamp = ts;
-  }
+    if ((void *)(ip6h + 1) + sizeof(mcds_test) <= data_end)
+    {
+      mcds_test *response = (mcds_test *)payload;
+      response->state = JOIN_ACK;
+      response->sequence = msg.sequence;
+      response->timestamp = ts;
+    }
 
-  return bpf_redirect(ctx->ingress_ifindex, 0);
+    return bpf_redirect(ctx->ingress_ifindex, 0);
+  }
+  else if (msg.state == DATA_PLANE)
+  {
+    __u64 *peer = bpf_map_lookup_elem(&peer_list, &lookup_key);
+    if (!peer)
+      return XDP_DROP;
+
+    return bpf_redirect_map_multi(&iface_counter, NULL, BPF_F_EXCLUDE_INGRESS);
+  }
+  else
+  {
+    return XDP_DROP;
+  }
 }
 
 char _license[] SEC("license") = "GPL";

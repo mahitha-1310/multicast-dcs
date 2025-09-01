@@ -133,6 +133,26 @@
                 bpf_map_update_elem(&peer_map, &lookup_key, &ts, BPF_EXIST);          \
             return XDP_DROP;                                                          \
                                                                                       \
+        case DATA_PLANE:                                                              \
+            peer_ts = bpf_map_lookup_elem(&peer_map, &lookup_key);                    \
+            if (!peer_ts)                                                             \
+                return XDP_DROP;                                                      \
+                                                                                      \
+            __u32 mc_key = 0;                                                         \
+            struct in6_addr *multicast_addr = bpf_map_lookup_elem(&multicast_addr_map, &mc_key); \
+            if (!multicast_addr)                                                      \
+                return XDP_DROP;                                                      \
+                                                                                      \
+            /* Modify packet destination to multicast address */                     \
+            struct ipv6hdr *ip6h_mod = (struct ipv6hdr *)(eth + 1);                  \
+            if ((void *)(ip6h_mod + 1) > data_end)                                    \
+                return XDP_DROP;                                                      \
+                                                                                      \
+            ip6h_mod->daddr = *multicast_addr;                                        \
+                                                                                      \
+            /* Use bpf_redirect_map_multi with iface_counter for multicast */        \
+            return bpf_redirect_map_multi(&counter_map, NULL, BPF_F_EXCLUDE_INGRESS); \
+                                                                                      \
         default:                                                                      \
             return XDP_DROP;                                                          \
         }                                                                             \
