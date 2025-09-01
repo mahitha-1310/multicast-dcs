@@ -77,7 +77,7 @@ static char **get_all_interfaces(void)
 static char **get_target_interfaces(const char *config_file)
 {
     char **offload_interfaces = get_list_from_config(config_file, "OFFLOAD_INTERFACES");
-    
+
     if (offload_interfaces && offload_interfaces[0])
     {
         printf("Using configured interfaces: ");
@@ -86,7 +86,7 @@ static char **get_target_interfaces(const char *config_file)
         printf("\n");
         return offload_interfaces;
     }
-    
+
     char **all_interfaces = get_all_interfaces();
     if (all_interfaces && all_interfaces[0])
     {
@@ -95,7 +95,7 @@ static char **get_target_interfaces(const char *config_file)
             printf("%s%s", all_interfaces[i], all_interfaces[i + 1] ? ", " : "");
         printf("\n");
     }
-    
+
     return all_interfaces;
 }
 
@@ -137,13 +137,7 @@ static int load_and_find_program(const char *prog_path, const char *section_name
     {
         global_prog = bpf_object__find_program_by_name(global_obj, section_name);
     }
-    
-    // Fall back to default names if section name not found
-    if (!global_prog)
-        global_prog = bpf_object__find_program_by_name(global_obj, "rp_router");
-    if (!global_prog)
-        global_prog = bpf_object__find_program_by_name(global_obj, "rpa_router");
-    
+
     if (!global_prog)
     {
         fprintf(stderr, "Failed to find program entry point\n");
@@ -178,7 +172,7 @@ static int load_xdp_program(const char *prog_path, const char *section_name, cha
 
         int attached = 0;
         const char *mode_name = NULL;
-        
+
         if (offload_mode && strcmp(offload_mode, "HW") == 0)
         {
             // Try hardware offload only
@@ -225,7 +219,7 @@ static int load_xdp_program(const char *prog_path, const char *section_name, cha
                 mode_name = "generic";
             }
         }
-        
+
         if (!attached)
         {
             if (offload_mode)
@@ -264,7 +258,7 @@ static int load_tc_program(const char *prog_path, const char *section_name, char
     // Determine attach point - default to ingress
     enum bpf_tc_attach_point attach_point = BPF_TC_INGRESS;
     const char *direction_name = "ingress";
-    
+
     if (tc_direction && strcmp(tc_direction, "egress") == 0)
     {
         attach_point = BPF_TC_EGRESS;
@@ -336,7 +330,8 @@ int main(int argc, char *argv[])
     printf("Configuration loaded:\n");
     printf("  Program Type: %s\n", program_type ? program_type : "TC (default)");
     printf("  Program Path: %s\n", prog_path);
-    if (section) printf("  Section: %s\n", section);
+    if (section)
+        printf("  Section: %s\n", section);
 
     int is_xdp = (program_type && strcmp(program_type, "XDP") == 0);
     int result = 0;
@@ -352,7 +347,8 @@ int main(int argc, char *argv[])
         if (is_xdp)
         {
             printf("Loading XDP program\n");
-            if (offload_mode) printf("  Offload Mode: %s\n", offload_mode);
+            if (offload_mode)
+                printf("  Offload Mode: %s\n", offload_mode);
             result = load_xdp_program(prog_path, section, interfaces, offload_mode);
         }
         else
@@ -368,11 +364,16 @@ int main(int argc, char *argv[])
         free(interfaces);
     }
 
-    if (prog_path) free(prog_path);
-    if (section) free(section);
-    if (program_type) free(program_type);
-    if (offload_mode) free(offload_mode);
-    if (tc_direction) free(tc_direction);
+    if (prog_path)
+        free(prog_path);
+    if (section)
+        free(section);
+    if (program_type)
+        free(program_type);
+    if (offload_mode)
+        free(offload_mode);
+    if (tc_direction)
+        free(tc_direction);
 
     if (result < 0)
         cleanup_and_exit(1);

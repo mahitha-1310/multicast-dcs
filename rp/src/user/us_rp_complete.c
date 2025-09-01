@@ -11,8 +11,8 @@
 #include "../common/network.h"
 #include "../common/constants.h"
 #include "../interface/types.h"
-#include "../common/mcds.h"
-#include "../interface/mcds.h"
+#include "mdcs.h"
+#include "mdcs.h"
 
 // Define peer_t using the generic participant type
 DEFINE_PARTICIPANT_TYPE(peer_t)
@@ -24,11 +24,11 @@ static peer_t peers[MAX_ENTRIES];
 static int peer_count = 0;
 
 static peer_iface_counter_t interface_counters[MAX_IFACES];
-static int iface_counter_count = 0;
+static int iface_count = 0;
 
 DEFINE_PARTICIPANT_FUNCTIONS(peer_t, peers, peer_count)
 
-DEFINE_INTERFACE_COUNTER_FUNCTIONS(peer, interface_counters, iface_counter_count, peer_count)
+DEFINE_INTERFACE_COUNTER_FUNCTIONS(peer, interface_counters, iface_count, peer_count)
 
 static int global_sockfd = -1;
 static pthread_mutex_t peer_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -146,7 +146,7 @@ static int handle_data_plane_fanout(mcds_i *data_msg, struct sockaddr_in6 *src_a
 
   // Send data plane message to multicast address
   if (send_data_plane_message(global_sockfd, &multicast_dest, data_msg->data,
-                             data_msg->data_length, multicast_addr, 1) < 0)
+                              data_msg->data_length, multicast_addr, 1) < 0)
   {
     printf("Failed to fanout DATA_PLANE message to multicast %s\n", multicast_addr);
     return -1;
@@ -160,9 +160,9 @@ static void print_status()
 {
   printf("\n=== Current Status ===\n");
   printf("Total peers: %d/%d\n", peer_count, MAX_ENTRIES);
-  printf("Active interfaces: %d\n", iface_counter_count);
+  printf("Active interfaces: %d\n", iface_count);
 
-  for (int i = 0; i < iface_counter_count; i++)
+  for (int i = 0; i < iface_count; i++)
   {
     printf("  Interface %d: %d peers\n",
            interface_counters[i].ifindex, interface_counters[i].peer_count);
@@ -201,7 +201,7 @@ int main(int argc, char *argv[])
       .global_sockfd = &global_sockfd,
       .mutex = &peer_mutex,
       .interface_counters = interface_counters,
-      .iface_counter_count = &iface_counter_count,
+      .iface_count = &iface_count,
       .counter_struct_size = sizeof(peer_iface_counter_t),
       .participant_name = "peer",
       .interval = KEEP_ALIVE_INTERVAL,
@@ -224,13 +224,12 @@ int main(int argc, char *argv[])
       .participants_array = peers,
       .participant_count = &peer_count,
       .interface_counters = interface_counters,
-      .counter_count = &iface_counter_count,
+      .counter_count = &iface_count,
       .participant_size = sizeof(peer_t),
       .counter_size = sizeof(peer_iface_counter_t),
       .mutex = &peer_mutex,
-      .threshold_seconds = GC_THRESHOLD_PEERS,
-      .interval_seconds = GC_INTERVAL
-  };
+      .treshold = GC_THRESHOLD_PEERS,
+      .interval = GC_INTERVAL};
 
   pthread_t gc_tid;
   if (start_userspace_garbage_collector(&gc_tid, &gc_config) != 0)
@@ -240,7 +239,7 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
 
-  printf("Garbage collection thread started (interval: %d seconds, threshold: %d seconds)\n", 
+  printf("Garbage collection thread started (interval: %d seconds, threshold: %d seconds)\n",
          GC_INTERVAL, GC_THRESHOLD_PEERS);
 
   while (1)

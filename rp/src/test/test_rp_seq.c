@@ -1,5 +1,5 @@
 #include "include/test_common.h"
-#include "include/mcds_test.h"
+#include "include/mdcs_test.h"
 #include "include/test_utils.h"
 #include <errno.h>
 #include <time.h>
@@ -9,7 +9,6 @@ DEFINE_PARTICIPANT_TYPE(peer_t)
 static peer_t peers[MAX_ENTRIES];
 static int peer_count = 0;
 
-// Send sequence-aware response
 int send_mcds_test_response(int sockfd, const struct sockaddr_in6 *dest_addr,
                             MCDS_T response, uint32_t sequence, uint64_t timestamp)
 {
@@ -22,7 +21,6 @@ int send_mcds_test_response(int sockfd, const struct sockaddr_in6 *dest_addr,
                   (const struct sockaddr *)dest_addr, sizeof(*dest_addr));
 }
 
-// Receive sequence-aware message
 int recv_mcds_test_message(int sockfd, mcds_test *msg, struct sockaddr_in6 *src_addr,
                            char *src_ip, size_t src_ip_len)
 {
@@ -45,7 +43,6 @@ int recv_mcds_test_message(int sockfd, mcds_test *msg, struct sockaddr_in6 *src_
         return -1;
     }
 
-    // Convert address to string
     if (inet_ntop(AF_INET6, &src_addr->sin6_addr, src_ip, src_ip_len) == NULL)
     {
         perror("inet_ntop failed");
@@ -76,11 +73,9 @@ int main(int argc, char *argv[])
 
         if (msg.state == JOIN)
         {
-            // Process join using existing worst-case logic
             MCDS_T response = process_worst_case_join_userspace(
                 peers, &peer_count, sizeof(peer_t), &src_addr, src_ip, MAX_ENTRIES);
 
-            // Send response with same sequence number and updated timestamp
             uint64_t response_timestamp = (uint64_t)time(NULL) * 1000000000ULL;
             send_mcds_test_response(config.sockfd, &src_addr, response,
                                     msg.sequence, response_timestamp);

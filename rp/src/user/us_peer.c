@@ -11,7 +11,7 @@
 #include "../common/util.h"
 #include "../common/network.h"
 #include "../common/constants.h"
-#include "../interface/mcds.h"
+#include "mdcs.h"
 #include "../interface/types.h"
 
 int main(int argc, char *argv[])

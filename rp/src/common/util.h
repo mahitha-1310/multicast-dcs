@@ -14,8 +14,9 @@
 #include <netinet/in.h>
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
-#include "../interface/mcds.h"
 #include "../interface/types.h"
+#include "../interface/mdcs.h"
+#include "mdcs.h"
 
 #define MAX_LINE_LENGTH 1024
 #define MAX_VALUES 64
@@ -39,7 +40,7 @@ int send_mcds_message(int sockfd, const struct sockaddr_in6 *dest, MCDS_T state,
   size_t msg_size = sizeof(MCDS_T) + sizeof(uint32_t);
   char payload[msg_size];
   memset(payload, 0, msg_size);
-  
+
   mcds_i *mcds_hdr = (mcds_i *)payload;
   mcds_hdr->state = state;
   mcds_hdr->data_length = 0; // No data for regular messages
@@ -61,7 +62,6 @@ int send_mcds_message(int sockfd, const struct sockaddr_in6 *dest, MCDS_T state,
 
 int send_data_plane_message(int sockfd, const struct sockaddr_in6 *dest, const unsigned char *data, uint32_t data_length, const char *dest_label, int verbose)
 {
-  // Calculate total message size: state + data_length + actual data
   size_t total_size = sizeof(MCDS_T) + sizeof(uint32_t) + data_length;
   char *payload = malloc(total_size);
   if (!payload)
@@ -69,11 +69,11 @@ int send_data_plane_message(int sockfd, const struct sockaddr_in6 *dest, const u
     perror("Failed to allocate memory for data plane message");
     return -1;
   }
-  
+
   mcds_i *mcds_hdr = (mcds_i *)payload;
   mcds_hdr->state = DATA_PLANE;
   mcds_hdr->data_length = data_length;
-  
+
   // Copy data payload
   if (data && data_length > 0)
   {
@@ -93,14 +93,14 @@ int send_data_plane_message(int sockfd, const struct sockaddr_in6 *dest, const u
   {
     printf("DATA_PLANE packet sent to %s with %u bytes of data\n", dest_label, data_length);
   }
-  
+
   free(payload);
   return 0;
 }
 
 int recv_mcds_message(int sockfd, mcds_i **out_msg, struct sockaddr_in6 *out_src, char *out_ip, size_t ip_buf_len, int verbose)
 {
-  static char recv_buf[9000];  // Increased
+  static char recv_buf[9000]; // Increased
   socklen_t src_len = sizeof(*out_src);
 
   unsigned long recv_len = recvfrom(sockfd, recv_buf, sizeof(recv_buf), 0,
@@ -111,7 +111,6 @@ int recv_mcds_message(int sockfd, mcds_i **out_msg, struct sockaddr_in6 *out_src
     return -1;
   }
 
-  // Minimum size is state + data_length
   size_t min_size = sizeof(MCDS_T) + sizeof(uint32_t);
   if (recv_len < min_size)
   {
@@ -148,7 +147,7 @@ int recv_mcds_message(int sockfd, mcds_i **out_msg, struct sockaddr_in6 *out_src
   return recv_len;
 }
 
-int fanout_data_plane(int sockfd, mcds_i *data_msg, struct sockaddr_in6 *src_addr, const char *src_ip, const char *multicast_addr, int verbose, 
+int fanout_data_plane(int sockfd, mcds_i *data_msg, struct sockaddr_in6 *src_addr, const char *src_ip, const char *multicast_addr, int verbose,
                       void *peer_list, int *peer_count, size_t peer_struct_size)
 {
   if (!data_msg || data_msg->state != DATA_PLANE)
@@ -159,22 +158,20 @@ int fanout_data_plane(int sockfd, mcds_i *data_msg, struct sockaddr_in6 *src_add
     }
     return -1;
   }
-  
-  // Validate sender is in peer list
+
   struct in6_addr sender_ip = src_addr->sin6_addr;
   uint32_t sender_ifindex = src_addr->sin6_scope_id;
   int sender_found = 0;
-  
+
   if (peer_list && peer_count)
   {
     char *peers = (char *)peer_list;
     for (int i = 0; i < *peer_count; i++)
     {
-      // Assuming peer structure has ip and ifindex as first two fields
       struct in6_addr *peer_ip = (struct in6_addr *)(peers + i * peer_struct_size);
       uint32_t *peer_ifindex = (uint32_t *)(peers + i * peer_struct_size + sizeof(struct in6_addr));
-      
-      if (memcmp(peer_ip, &sender_ip, sizeof(struct in6_addr)) == 0 && 
+
+      if (memcmp(peer_ip, &sender_ip, sizeof(struct in6_addr)) == 0 &&
           *peer_ifindex == sender_ifindex)
       {
         sender_found = 1;
@@ -182,7 +179,7 @@ int fanout_data_plane(int sockfd, mcds_i *data_msg, struct sockaddr_in6 *src_add
       }
     }
   }
-  
+
   if (!sender_found)
   {
     if (verbose)
@@ -191,8 +188,7 @@ int fanout_data_plane(int sockfd, mcds_i *data_msg, struct sockaddr_in6 *src_add
     }
     return -1;
   }
-  
-  // Parse multicast destination address
+
   struct sockaddr_in6 multicast_dest = {};
   multicast_dest.sin6_family = AF_INET6;
   if (inet_pton(AF_INET6, multicast_addr, &multicast_dest.sin6_addr) <= 0)
@@ -203,16 +199,16 @@ int fanout_data_plane(int sockfd, mcds_i *data_msg, struct sockaddr_in6 *src_add
     }
     return -1;
   }
-  
+
   if (verbose)
   {
-    printf("DATA_PLANE fanout from %s to multicast %s with %u bytes of data\n", 
+    printf("DATA_PLANE fanout from %s to multicast %s with %u bytes of data\n",
            src_ip, multicast_addr, data_msg->data_length);
   }
-  
+
   // Send data plane message to multicast address
-  if (send_data_plane_message(sockfd, &multicast_dest, data_msg->data, 
-                             data_msg->data_length, multicast_addr, verbose) < 0)
+  if (send_data_plane_message(sockfd, &multicast_dest, data_msg->data,
+                              data_msg->data_length, multicast_addr, verbose) < 0)
   {
     if (verbose)
     {
@@ -220,7 +216,7 @@ int fanout_data_plane(int sockfd, mcds_i *data_msg, struct sockaddr_in6 *src_add
     }
     return -1;
   }
-  
+
   return 0;
 }
 

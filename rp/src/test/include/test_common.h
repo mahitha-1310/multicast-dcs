@@ -13,9 +13,9 @@
 #include "../../common/util.h"
 #include "../../common/network.h"
 #include "../../common/constants.h"
-#include "../../interface/mcds.h"
+#include "mdcs.h"
 #include "../../interface/types.h"
-#include "../../common/mcds.h"
+#include "mdcs.h"
 #include "../../common/defs.h"
 
 typedef struct
@@ -92,8 +92,6 @@ static inline MCDS_T process_worst_case_join_userspace(
 
     (*peer_count)++;
 
-    // printf("Added peer %s (total: %d/%d, existed: %s)\n",
-    //        src_ip, *peer_count, max_entries, existing_idx >= 0 ? "yes" : "no");
     (void)src_ip;
     (void)existing_idx;
 

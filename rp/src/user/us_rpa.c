@@ -12,45 +12,18 @@
 #include <bpf/libbpf.h>
 #include <sys/select.h>
 #include <sys/time.h>
-#include "../common/defs.h"
 #include "../common/util.h"
 #include "../common/network.h"
 #include "../common/constants.h"
-#include "../interface/mcds.h"
+#include "../interface/mdcs.h"
 #include "../interface/types.h"
-#include "../common/mcds.h"
+#include "../common/mdcs.h"
 
 static int global_sockfd = -1;
 static pthread_mutex_t rp_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 static int rp_list_fd = -1;
 static int interface_counter_fd = -1;
-
-static int initialize_and_pin_bpf_maps()
-{
-  rp_list_fd = create_bpf_hash_map("rp_list",
-                                   sizeof(struct ip_ifindex), sizeof(__u64),
-                                   MAX_ENTRIES, RP_LIST_PIN_PATH, 1);
-  if (rp_list_fd < 0)
-  {
-    printf("Failed to create and pin peer list BPF map\n");
-    return -1;
-  }
-
-  interface_counter_fd = create_bpf_hash_map("iface_counter_rp",
-                                             sizeof(__u32), sizeof(__u32),
-                                             MAX_IFACES, IFACE_COUNTER_RP_PIN_PATH, 1);
-  if (interface_counter_fd < 0)
-  {
-    printf("Failed to create and pin interface counter BPF map\n");
-    close(rp_list_fd);
-    return -1;
-  }
-
-  printf("BPF maps created and pinned successfully\n");
-  return 0;
-}
-
 
 int main(int argc, char *argv[])
 {
@@ -71,19 +44,26 @@ int main(int argc, char *argv[])
 
   printf("Config parsed successfully\nMESH_ADDRESS: %s\nIP_PORT: %d\n", mesh_address, IP_PORT);
 
-  if (initialize_and_pin_bpf_maps() < 0)
-  {
-    return EXIT_FAILURE;
-  }
-
   global_sockfd = create_ipv6_raw_socket(IP_PORT, 1);
   if (global_sockfd < 0)
   {
     return EXIT_FAILURE;
   }
 
+  // Configure keepalive thread arguments
+  keepalive_args_t keepalive_args = {
+      .group_addr = mesh_address,
+      .global_sockfd = &global_sockfd,
+      .mutex = &rp_mutex,
+      .interface_counters = NULL, // No userspace interface counters in BPF mode
+      .iface_count = NULL,        // No userspace interface counters in BPF mode
+      .counter_struct_size = 0,   // No userspace interface counters in BPF mode
+      .participant_name = "rp",
+      .interval = KEEP_ALIVE_INTERVAL_MESH,
+      .keep_alive = MESH_KEEP_ALIVE};
+
   pthread_t keepalive_tid;
-  if (pthread_create(&keepalive_tid, NULL, keepalive_thread, (void *)mesh_address) != 0)
+  if (pthread_create(&keepalive_tid, NULL, keepalive_thread, &keepalive_args) != 0)
   {
     fprintf(stderr, "Failed to create keep-alive thread\n");
     close(global_sockfd);
@@ -97,10 +77,9 @@ int main(int argc, char *argv[])
       .peer_map_fd = &rp_list_fd,
       .counter_map_fd = &interface_counter_fd,
       .mutex = &rp_mutex,
-      .threshold_seconds = GC_THRESHOLD_MESH,
-      .interval_seconds = GC_INTERVAL,
-      .participant_type = "rp"
-  };
+      .treshold = GC_THRESHOLD_MESH,
+      .interval = GC_INTERVAL,
+      .participant_type = "rp"};
 
   pthread_t gc_tid;
   if (start_bpf_garbage_collector(&gc_tid, &gc_config) != 0)
@@ -110,7 +89,7 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
 
-  printf("BPF garbage collection thread started (interval: %d seconds, threshold: %d seconds)\n", 
+  printf("BPF garbage collection thread started (interval: %d seconds, threshold: %d seconds)\n",
          GC_INTERVAL, GC_THRESHOLD_MESH);
   printf("RPA daemon started - BPF maps pinned and threads running\n");
 

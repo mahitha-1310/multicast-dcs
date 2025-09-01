@@ -7,8 +7,8 @@
 #include "../common/constants.h"
 #include "../common/util.h"
 #include "../common/network.h"
-#include "../interface/mcds.h"
-#include "../common/mcds.h"
+#include "mdcs.h"
+#include "mdcs.h"
 #include "../interface/types.h"
 
 DEFINE_PARTICIPANT_TYPE(rp_t)
@@ -19,11 +19,11 @@ static rp_t rps[MAX_ENTRIES_MESH];
 static int rp_count = 0;
 
 static rp_iface_counter_t interface_counters[MAX_IFACES];
-static int iface_counter_count = 0;
+static int iface_count = 0;
 
 DEFINE_PARTICIPANT_FUNCTIONS(rp_t, rps, rp_count)
 
-DEFINE_INTERFACE_COUNTER_FUNCTIONS(rp, interface_counters, iface_counter_count, rp_count)
+DEFINE_INTERFACE_COUNTER_FUNCTIONS(rp, interface_counters, iface_count, rp_count)
 
 static int global_sockfd = -1;
 static pthread_mutex_t rp_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -145,7 +145,7 @@ int main(int argc, char *argv[])
       .global_sockfd = &global_sockfd,
       .mutex = &rp_mutex,
       .interface_counters = interface_counters,
-      .iface_counter_count = &iface_counter_count,
+      .iface_count = &iface_count,
       .counter_struct_size = sizeof(rp_iface_counter_t),
       .participant_name = "rp",
       .interval = KEEP_ALIVE_INTERVAL_MESH,
@@ -166,13 +166,12 @@ int main(int argc, char *argv[])
       .participants_array = rps,
       .participant_count = &rp_count,
       .interface_counters = interface_counters,
-      .counter_count = &iface_counter_count,
+      .counter_count = &iface_count,
       .participant_size = sizeof(rp_t),
       .counter_size = sizeof(rp_iface_counter_t),
       .mutex = &rp_mutex,
-      .threshold_seconds = GC_THRESHOLD_MESH,
-      .interval_seconds = GC_INTERVAL
-  };
+      .treshold = GC_THRESHOLD_MESH,
+      .interval = GC_INTERVAL};
 
   pthread_t gc_tid;
   if (start_userspace_garbage_collector(&gc_tid, &gc_config) != 0)
@@ -182,7 +181,7 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
 
-  printf("Garbage collection thread started (interval: %d seconds, threshold: %d seconds)\n", 
+  printf("Garbage collection thread started (interval: %d seconds, threshold: %d seconds)\n",
          GC_INTERVAL, GC_THRESHOLD_MESH);
 
   while (1)
