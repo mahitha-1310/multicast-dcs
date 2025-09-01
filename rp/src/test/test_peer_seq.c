@@ -293,7 +293,7 @@ void *send_thread_seq(void *arg)
     clock_gettime(CLOCK_MONOTONIC, &send_time);
 
     data->tests[i].seq_num = i + 1;
-    data->tests[i].timestamp = timespec_to(&send_time);
+    data->tests[i].timestamp = timespec_to_ns(&send_time);
     data->tests[i].send_time = send_time;
     data->tests[i].replied = 0;
 
@@ -365,7 +365,7 @@ void *recv_thread_seq(void *arg)
           struct timespec recv_time;
           clock_gettime(CLOCK_MONOTONIC, &recv_time);
 
-          uint64_t response_time = timespec_diff(&data->tests[index].send_time, &recv_time);
+          uint64_t response_time = timespec_diff_ns(&data->tests[index].send_time, &recv_time);
 
           data->tests[index].replied = 1;
           (*data->replies_received)++;
