@@ -20,6 +20,7 @@
 #include "../common/constants.h"
 #include "include/mdcs_test.h"
 #include "include/test_utils.h"
+#include "include/statistics.h"
 #include "../interface/types.h"
 #include "include/test_common_peer.h"
 
@@ -56,6 +57,7 @@ typedef struct
   int *send_complete;
   sequence_stats *stats;
   pthread_mutex_t *stats_mutex;
+  advanced_statistics_t *advanced_stats;
 } recv_thread_seq_data_t;
 
 int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int no_file_output);
@@ -201,6 +203,14 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
   sequence_stats stats;
   init_sequence_stats(&stats);
 
+  // Initialize advanced statistics
+  advanced_statistics_t advanced_stats;
+  if (init_advanced_statistics(&advanced_stats, num_joins) != 0) {
+    fprintf(stderr, "Failed to initialize advanced statistics\n");
+    close(sockfd);
+    return EXIT_FAILURE;
+  }
+
   // Thread synchronization
   pthread_mutex_t stats_mutex = PTHREAD_MUTEX_INITIALIZER;
   int send_complete = 0;
@@ -231,7 +241,8 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
       .max_time = &max_time,
       .send_complete = &send_complete,
       .stats = &stats,
-      .stats_mutex = &stats_mutex};
+      .stats_mutex = &stats_mutex,
+      .advanced_stats = &advanced_stats};
 
   pthread_t send_tid, recv_tid;
   pthread_create(&send_tid, NULL, send_thread_seq, &send_data);
@@ -271,12 +282,18 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
       fprintf(results_file, "Max response time: %lu ns\n", max_time);
 
       apply_baseline_rtt_file(results_file, baseline_rtt, avg_response_time, min_time, max_time);
+
+      // Calculate and write advanced statistics
+      if (calculate_advanced_statistics(&advanced_stats) == 0) {
+        write_advanced_statistics_file(results_file, &advanced_stats, baseline_rtt);
+      }
     }
 
     fprintf(results_file, "\n");
   }
 
   free(tests);
+  cleanup_advanced_statistics(&advanced_stats);
   close(sockfd);
   pthread_mutex_destroy(&stats_mutex);
 
@@ -375,6 +392,11 @@ void *recv_thread_seq(void *arg)
             *data->min_time = response_time;
           if (response_time > *data->max_time)
             *data->max_time = response_time;
+
+          // Add to advanced statistics
+          pthread_mutex_lock(data->stats_mutex);
+          add_rtt_sample(data->advanced_stats, response_time);
+          pthread_mutex_unlock(data->stats_mutex);
         }
       }
     }

@@ -3,22 +3,33 @@
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <time.h>
-#include <netinet/in.h>
 #include <string.h>
 #include <errno.h>
+#include <linux/bpf.h>   /* kernel UAPI for BPF types */
+
+#ifdef __BPF__
+/* BPF build: avoid glibc headers, use kernel UAPI types */
+#include <linux/in6.h>
+#else
+/* Userspace build */
+#include <netinet/in.h>
 #include <pthread.h>
 #include <unistd.h>
 #include <stdio.h>
 #include <arpa/inet.h>
-#include <linux/bpf.h>
-#ifndef __BPF__
 #include <bpf/bpf.h>
+#include "network.h"     /* ensure the inline def is seen in userspace */
+
+/* Forward declaration so calls in this header aren’t “implicit”
+   before test files include network.h themselves. Signature matches. */
+struct sockaddr_in6;
+static inline int parse_ipv6_address(const char *addr_str, struct sockaddr_in6 *dest);
 #endif
+
 #include "../interface/types.h"
 #include "constants.h"
-#ifndef __BPF__
-#include "network.h"
-#endif
+
+
 
 #define DEFINE_PARTICIPANT_TYPE(type_name) \
   typedef struct                           \
@@ -150,6 +161,8 @@ typedef struct
   uint32_t participant_count;
 } iface_counter_t;
 
+#ifndef __BPF__
+
 typedef struct
 {
   const char *group_addr;
@@ -163,7 +176,6 @@ typedef struct
   MCDS_T keep_alive;
 } keepalive_args_t;
 
-#ifndef __BPF__
 
 int send_mcds_message(int sockfd, const struct sockaddr_in6 *dest, MCDS_T state, const char *dest_label, int verbose);
 
