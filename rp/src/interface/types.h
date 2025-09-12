@@ -1,14 +1,7 @@
 #ifndef TYPES_H
 #define TYPES_H
 #include <stdint.h>
-
-#ifdef __BPF__
-/* BPF build: avoid glibc; use kernel UAPI types */
-#include <linux/in6.h>    // provides struct in6_addr, sockaddr_in6
-#else
-/* Userspace build */
 #include <netinet/in.h>
-#endif
 
 typedef enum
 {

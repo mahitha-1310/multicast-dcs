@@ -10,22 +10,12 @@ LOADER_DIR = loader
 
 LIBBPF_DIR = libbpf/src
 LIBBPF_INSTALL_DIR = $(LIBBPF_DIR)
-LIBBPF_HEADERS := $(abspath $(LIBBPF_DIR)/../include)
-LIBBPF_UAPI := $(abspath $(LIBBPF_DIR)/../include/uapi)
-KLINUX_DIR := /usr/include/linux
+LIBBPF_HEADERS = $(LIBBPF_DIR)/../include
 
 CC = clang
 BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra
-BPF_CFLAGS += -I$(LIBBPF_HEADERS) -I$(LIBBPF_UAPI)
-BPF_CFLAGS += -D__wsum=__u32
-BPF_CFLAGS += -D__BPF__
-
 CFLAGS = -Wall -Wextra -O2 -g -I$(LIBBPF_HEADERS) -I$(COMMON_DIR) -I$(INTERFACE_DIR)
-CFLAGS += -Wno-missing-field-initializers -Wno-missing-braces -Wno-tautological-compare
-CFLAGS += -I$(LIBBPF_HEADERS) -I$(LIBBPF_UAPI)
-LDFLAGS = -L$(LIBBPF_INSTALL_DIR) -lbpf -lelf -lz
-# so your binary can find libbpf.so at runtime without env hacks:
-LDFLAGS += -Wl,-rpath,$(abspath $(LIBBPF_INSTALL_DIR))
+LDFLAGS = $(LIBBPF_INSTALL_DIR)/libbpf.a -lelf -lz
 
 TC_PROG = $(BUILD_DIR)/tc_rp.o
 TC_RPA_PROG = $(BUILD_DIR)/tc_rpa.o
