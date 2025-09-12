@@ -150,8 +150,8 @@
                                                                                       \
             ip6h_mod->daddr = *multicast_addr;                                        \
                                                                                       \
-            /* Use bpf_redirect_map_multi with iface_counter for multicast */        \
-            return bpf_redirect_map_multi(&counter_map, NULL, BPF_F_EXCLUDE_INGRESS); \
+            /* Standard redirect for multicast */                                   \
+            return bpf_redirect(ctx->ingress_ifindex, 0);                           \
                                                                                       \
         default:                                                                      \
             return XDP_DROP;                                                          \

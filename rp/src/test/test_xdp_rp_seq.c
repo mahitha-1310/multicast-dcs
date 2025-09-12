@@ -113,7 +113,7 @@ int rp_router(struct xdp_md *ctx)
     if (!peer)
       return XDP_DROP;
 
-    return bpf_redirect_map_multi(&iface_counter, NULL, BPF_F_EXCLUDE_INGRESS);
+    return bpf_redirect(ctx->ingress_ifindex, 0);
   }
   else
   {
