@@ -34,6 +34,7 @@ static inline int create_ipv6_raw_socket(int protocol, int verbose)
         perror("Failed to set SO_SNDBUF");
     }
 
+
     if (verbose)
     {
         printf("Created IPv6 raw socket with protocol %d (16MB buffers)\n", protocol);
@@ -70,82 +71,73 @@ static inline int is_ipv6(const char *ip_str)
     return strchr(ip_str, ':') != NULL;
 }
 
-static inline int mldv2_join_multicast_group(int sockfd, const char *group_addr,
-                                             unsigned int interface_index,
-                                             const char *src_addr, int verbose)
+static inline int create_ipv6_raw_socket_client(int protocol, const char *group_addr, int verbose)
 {
-    struct ipv6_mreq mreq;
-
-    if (inet_pton(AF_INET6, group_addr, &mreq.ipv6mr_multiaddr) != 1)
+    int sockfd = socket(AF_INET6, SOCK_RAW, protocol);
+    if (sockfd < 0)
     {
-        fprintf(stderr, "Invalid IPv6 multicast address: %s\n", group_addr);
-        return -1;
-    }
-    mreq.ipv6mr_interface = interface_index;
-
-    if (setsockopt(sockfd, IPPROTO_IPV6, IPV6_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) < 0)
-    {
-        perror("Failed to join multicast group");
+        perror("Failed to create IPv6 raw socket");
         return -1;
     }
 
-    if (verbose)
+    int buf_size = 16 * 1024 * 1024; // 16MB
+    if (setsockopt(sockfd, SOL_SOCKET, SO_RCVBUF, &buf_size, sizeof(buf_size)) < 0)
     {
-        if (src_addr)
+        perror("Failed to set SO_RCVBUF");
+    }
+    if (setsockopt(sockfd, SOL_SOCKET, SO_SNDBUF, &buf_size, sizeof(buf_size)) < 0)
+    {
+        perror("Failed to set SO_SNDBUF");
+    }
+
+    if (group_addr)
+    {
+        struct ipv6_mreq mreq;
+        if (inet_pton(AF_INET6, group_addr, &mreq.ipv6mr_multiaddr) != 1)
         {
-            printf("Successfully joined multicast group: %s (interface %u) - filtering from source: %s\n",
-                   group_addr, interface_index, src_addr);
+            fprintf(stderr, "Invalid IPv6 multicast address: %s\n", group_addr);
+            close(sockfd);
+            return -1;
         }
-        else
+        mreq.ipv6mr_interface = 0; // Automatic interface selection
+
+        if (setsockopt(sockfd, IPPROTO_IPV6, IPV6_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) < 0)
         {
-            printf("Successfully joined multicast group: %s (interface %u)\n", group_addr, interface_index);
+            perror("Failed to join multicast group");
+            close(sockfd);
+            return -1;
+        }
+
+        if (verbose)
+        {
+            printf("Created IPv6 raw socket with protocol %d (16MB buffers, joined multicast %s)\n",
+                   protocol, group_addr);
+        }
+    }
+    else
+    {
+        if (verbose)
+        {
+            printf("Created IPv6 raw socket with protocol %d (16MB buffers, no multicast join)\n", protocol);
         }
     }
 
-    return 0;
+    return sockfd;
 }
 
-static inline int mldv2_leave_multicast_group(int sockfd, const char *group_addr,
-                                              unsigned int interface_index, int verbose)
-{
-    struct ipv6_mreq mreq;
 
-    if (inet_pton(AF_INET6, group_addr, &mreq.ipv6mr_multiaddr) != 1)
-    {
-        fprintf(stderr, "Invalid IPv6 multicast address: %s\n", group_addr);
-        return -1;
-    }
-    mreq.ipv6mr_interface = interface_index;
-
-    if (setsockopt(sockfd, IPPROTO_IPV6, IPV6_DROP_MEMBERSHIP, &mreq, sizeof(mreq)) < 0)
-    {
-        perror("Failed to leave multicast group");
-        return -1;
-    }
-
-    if (verbose)
-    {
-        printf("Successfully left multicast group: %s (interface %u)\n", group_addr, interface_index);
-    }
-    return 0;
-}
 
 #define create_ipv6_raw_socket_default(protocol) \
     create_ipv6_raw_socket(protocol, 1)
 
-#define mldv2_join_multicast_group_default(sockfd, group_addr, interface_index, src_addr) \
-    mldv2_join_multicast_group(sockfd, group_addr, interface_index, src_addr, 1)
-
-#define mldv2_leave_multicast_group_default(sockfd, group_addr, interface_index) \
-    mldv2_leave_multicast_group(sockfd, group_addr, interface_index, 1)
+#define create_ipv6_raw_socket_client_default(protocol, group_addr) \
+    create_ipv6_raw_socket_client(protocol, group_addr, 1)
 
 #define create_ipv6_raw_socket_test(protocol) \
     create_ipv6_raw_socket(protocol, 0)
 
-#define mldv2_join_multicast_group_test(sockfd, group_addr, interface_index, src_addr) \
-    mldv2_join_multicast_group(sockfd, group_addr, interface_index, src_addr, 0)
+#define create_ipv6_raw_socket_client_test(protocol, group_addr) \
+    create_ipv6_raw_socket_client(protocol, group_addr, 0)
 
-#define mldv2_leave_multicast_group_test(sockfd, group_addr, interface_index) \
-    mldv2_leave_multicast_group(sockfd, group_addr, interface_index, 0)
 
 #endif

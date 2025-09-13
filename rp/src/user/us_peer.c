@@ -35,7 +35,7 @@ int main(int argc, char *argv[])
   }
 
   printf("Config parsed successfully\nRP_ADDRESS: %s\nRP_GROUP_ADDRESS: %s\nIP_PORT: %d\n", rp_addr, rp_group_addr, IP_PORT);
-  sockfd = create_ipv6_raw_socket(IP_PORT, 1);
+  sockfd = create_ipv6_raw_socket_client_default(IP_PORT, rp_group_addr);
   if (sockfd < 0)
   {
     return EXIT_FAILURE;

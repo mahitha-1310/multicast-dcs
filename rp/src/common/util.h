@@ -351,8 +351,6 @@ static inline char **get_list_from_config(const char *filename, const char *key)
 #define recv_mcds_message_test(sockfd, out_msg, out_src, out_ip, ip_buf_len) \
   recv_mcds_message(sockfd, out_msg, out_src, out_ip, ip_buf_len, 0)
 
-#define create_ipv6_raw_socket_test(protocol) \
-  create_ipv6_raw_socket(protocol, 0)
 
 #define create_bpf_hash_map_test(map_name, key_size, value_size, max_entries, pin_path) \
   create_bpf_hash_map(map_name, key_size, value_size, max_entries, pin_path, 0)

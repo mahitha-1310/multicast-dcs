@@ -173,10 +173,9 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
   int sockfd;
 
   // Create socket
-  sockfd = socket(AF_INET6, SOCK_RAW, IP_PORT);
+  sockfd = create_ipv6_raw_socket_client_test(IP_PORT, NULL);
   if (sockfd < 0)
   {
-    perror("Socket creation failed");
     return EXIT_FAILURE;
   }
 
