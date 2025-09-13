@@ -59,34 +59,38 @@ int rp_router(struct xdp_md *ctx)
 
   if (msg.state == JOIN)
   {
+    // WORST-CASE TESTING: Always perform expensive operations to simulate maximum load
+    // This ensures consistent performance testing regardless of duplicate JOINs
+    // Real-world networks often have duplicate JOIN messages due to retransmissions
 
-  // Test scenario: Always do read + write operations for consistent testing
-  __u64 *existing_ts = bpf_map_lookup_elem(&peer_list, &lookup_key);
-  int is_existing_peer = (existing_ts != NULL);
+    // EXPENSIVE OP 1: Always do map lookup (simulate search work)
+    __u64 *existing_ts = bpf_map_lookup_elem(&peer_list, &lookup_key);
+    (void)existing_ts; // Suppress unused variable warning - we do lookup for worst-case testing
 
-  // Always update/replace peer with new timestamp (BPF_ANY allows both insert and update)
-  int ret = bpf_map_update_elem(&peer_list, &lookup_key, &ts, BPF_ANY);
-  if (ret < 0)
-  {
-    // If map is full, just continue - in a real test scenario this tests
-    // the full capacity code path which is what we want to measure
-  }
+    // EXPENSIVE OP 2: Always update/add peer (no early exit for duplicates)
+    int ret = bpf_map_update_elem(&peer_list, &lookup_key, &ts, BPF_ANY);
+    if (ret < 0)
+    {
+      // Map full - this tests the full capacity code path under maximum stress
+      // In worst-case testing, we want to measure performance even when failing
+    }
 
-  __u32 ifindex = ctx->ingress_ifindex;
-  if (!is_existing_peer)
-  {
+    // EXPENSIVE OP 3: Always do interface counter operations (no duplicate check)
+    // Remove the is_existing_peer optimization to force maximum computational work
+    __u32 ifindex = ctx->ingress_ifindex;
     __u32 *count = bpf_map_lookup_elem(&iface_counter, &ifindex);
     if (count)
     {
+      // Always increment, even for duplicate peers (worst-case scenario)
       __u32 new_count = *count + 1;
       bpf_map_update_elem(&iface_counter, &ifindex, &new_count, BPF_EXIST);
     }
     else
     {
+      // Always create new counter entry
       __u32 new_count = 1;
       bpf_map_update_elem(&iface_counter, &ifindex, &new_count, BPF_NOEXIST);
     }
-  }
 
   unsigned char temp_mac[ETH_ALEN];
   __builtin_memcpy(temp_mac, eth->h_dest, ETH_ALEN);
