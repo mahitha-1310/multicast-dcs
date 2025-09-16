@@ -21,6 +21,8 @@ TC_PROG = $(BUILD_DIR)/tc_rp.o
 TC_RPA_PROG = $(BUILD_DIR)/tc_rpa.o
 XDP_PROG = $(BUILD_DIR)/xdp_rp.o
 XDP_RPA_PROG = $(BUILD_DIR)/xdp_rpa.o
+HXDP_RP_PROG = $(BUILD_DIR)/hxdp_rp.o
+HXDP_RPA_PROG = $(BUILD_DIR)/hxdp_rpa.o
 PEER = $(BUILD_DIR)/peer
 LOADER = $(BUILD_DIR)/loader
 RP = $(BUILD_DIR)/rp
@@ -36,6 +38,8 @@ TC_SOURCES = $(TC_DIR)/tc_rp.c
 TC_RPA_SOURCES = $(TC_DIR)/tc_rpa.c
 XDP_SOURCES = $(XDP_DIR)/xdp_rp.c
 XDP_RPA_SOURCES = $(XDP_DIR)/xdp_rpa.c
+HXDP_RP_SOURCES = $(XDP_DIR)/hxdp_rp.c
+HXDP_RPA_SOURCES = $(XDP_DIR)/hxdp_rpa.c
 LOADER_SOURCES = $(USER_DIR)/loader.c
 PEER_SOURCES = $(USER_DIR)/us_peer.c
 RP_SOURCES = $(USER_DIR)/us_rp.c
@@ -53,6 +57,8 @@ COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h) 
 userspace: $(PEER) $(RP_COMPLETE) $(RPA_COMPLETE)
 
 xdp: dependencies $(XDP_PROG) $(XDP_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA)
+
+hxdp: dependencies $(HXDP_RP_PROG) $(HXDP_RPA_PROG)
 
 tc: dependencies $(TC_PROG) $(TC_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA)
 
@@ -95,6 +101,14 @@ $(XDP_RPA_PROG): $(XDP_RPA_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 	@echo "Building XDP RPA program: $@"
 	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(XDP_RPA_SOURCES) -o $@
 
+$(HXDP_RP_PROG): $(HXDP_RP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	@echo "Building hXDP RP program: $@"
+	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(HXDP_RP_SOURCES) -o $@
+
+$(HXDP_RPA_PROG): $(HXDP_RPA_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	@echo "Building hXDP RPA program: $@"
+	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(HXDP_RPA_SOURCES) -o $@
+
 $(LOADER): $(LOADER_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 	@echo "Building loader: $@"
 	$(CC) $(CFLAGS) $(LOADER_SOURCES) -o $@ $(LDFLAGS)
@@ -136,12 +150,14 @@ $(TEST_TC_RP_SEQ): $(TEST_TC_RP_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 	@echo "Building test TC sequence program: $@"
 	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(TEST_DIR) -c $(TEST_TC_RP_SEQ_SOURCES) -o $@
 
-.PHONY: userspace tc xdp all test loader peer rp rpa rp_complete rpa_complete tc_prog tc_rpa_prog xdp_prog xdp_rpa_prog
+.PHONY: userspace tc xdp hxdp all test loader peer rp rpa rp_complete rpa_complete tc_prog tc_rpa_prog xdp_prog xdp_rpa_prog hxdp_rp_prog hxdp_rpa_prog
 loader: $(LOADER)
 tc_prog: $(TC_PROG)
 tc_rpa_prog: $(TC_RPA_PROG)
 xdp_prog: $(XDP_PROG)
 xdp_rpa_prog: $(XDP_RPA_PROG)
+hxdp_rp_prog: $(HXDP_RP_PROG)
+hxdp_rpa_prog: $(HXDP_RPA_PROG)
 peer: $(PEER)
 rp: $(RP)
 rpa: $(RPA)
@@ -196,6 +212,7 @@ help:
 	@echo "Available targets:"
 	@echo "  userspace    - Build userspace-only components (us_peer, us_rp_complete, us_rpa_complete) [default]"
 	@echo "  xdp          - Build XDP components (xdp_rp.o, xdp_rpa.o, loader, us_peer, us_rp, us_rpa)"
+	@echo "  hxdp         - Build hXDP-compatible components (hxdp_rp.o, hxdp_rpa.o)"
 	@echo "  tc           - Build TC components (tc_rp.o, tc_rpa.o, loader, us_peer, us_rp, us_rpa)"
 	@echo "  all          - Build all components"
 	@echo "  test         - Build test programs in src/test"
