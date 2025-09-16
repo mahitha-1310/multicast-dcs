@@ -16,8 +16,8 @@
 #include <errno.h>
 #include <pthread.h>
 #include <getopt.h>
+#include <math.h>
 
-#define MAX_JOINS 1000000
 #define INTER_TEST_DELAY 2
 
 typedef struct
@@ -29,6 +29,9 @@ typedef struct
     uint64_t baseline_rtt;
     int no_file_output;
     const char *rp_addr;
+    const char *joins_list;  
+    int repetitions;         
+    int use_list_mode;       
 } test_config_t;
 
 typedef struct
@@ -42,6 +45,20 @@ typedef struct
     uint64_t max_response_time;
     uint64_t baseline_rtt;
 } test_results_t;
+
+typedef struct
+{
+    int num_joins;
+    int repetitions;
+    double mean_success_rate;
+    double success_rate_variance;
+    uint64_t mean_rtt;
+    uint64_t rtt_variance;
+    uint64_t mean_min_rtt;
+    uint64_t mean_max_rtt;
+    uint64_t overall_min_rtt;
+    uint64_t overall_max_rtt;
+} aggregated_results_t;
 
 static const int TEST_SUITE_SIZES[] = {10, 100, 1000, 10000, 100000};
 static const int TEST_SUITE_COUNT = 5;
@@ -96,6 +113,8 @@ static inline void print_usage_base(const char *program_name)
     printf("\nOptions:\n");
     printf("  --config FILE          Configuration file path (required)\n");
     printf("  --num-joins N          Number of JOIN messages to send (default: run test suite)\n");
+    printf("  --joins-list LIST      Comma-separated list of join counts (e.g., \"10,1000,10000\")\n");
+    printf("  --repetitions N        Number of repetitions for statistical consistency (default: 1)\n");
     printf("  --test-type TYPE       Test type: XDP, TC, or US (default: US)\n");
     printf("  --delay MS             Delay in milliseconds between requests (default: 0)\n");
     printf("  --baseline-rtt NS      Baseline RTT in nanoseconds to subtract (default: 0)\n");
@@ -104,7 +123,8 @@ static inline void print_usage_base(const char *program_name)
     printf("\nExamples:\n");
     printf("  %s --config peer.conf --test-type XDP --delay 2\n", program_name);
     printf("  %s --config peer.conf --num-joins 1000 --test-type TC\n", program_name);
-    printf("  %s --config peer.conf --num-joins 500 --delay 1 --no-file\n", program_name);
+    printf("  %s --config peer.conf --joins-list \"10,1000,10000\" --repetitions 10\n", program_name);
+    printf("  %s --config peer.conf --joins-list \"100000\" --repetitions 5 --no-file\n", program_name);
     printf("  %s --config peer.conf --test-type XDP --baseline-rtt 1500000\n", program_name);
 }
 
@@ -118,10 +138,15 @@ static inline int parse_args_common(int argc, char *argv[], test_config_t *confi
     config->baseline_rtt = 0;
     config->no_file_output = 0;
     config->rp_addr = NULL;
+    config->joins_list = NULL;
+    config->repetitions = 1;
+    config->use_list_mode = 0;
 
     static struct option long_options[] = {
         {"config", required_argument, 0, 'c'},
         {"num-joins", required_argument, 0, 'n'},
+        {"joins-list", required_argument, 0, 'l'},
+        {"repetitions", required_argument, 0, 'r'},
         {"test-type", required_argument, 0, 't'},
         {"delay", required_argument, 0, 'd'},
         {"baseline-rtt", required_argument, 0, 'b'},
@@ -132,7 +157,7 @@ static inline int parse_args_common(int argc, char *argv[], test_config_t *confi
     int opt;
     int option_index = 0;
 
-    while ((opt = getopt_long(argc, argv, "c:n:t:d:b:fh", long_options, &option_index)) != -1)
+    while ((opt = getopt_long(argc, argv, "c:n:l:r:t:d:b:fh", long_options, &option_index)) != -1)
     {
         switch (opt)
         {
@@ -141,9 +166,21 @@ static inline int parse_args_common(int argc, char *argv[], test_config_t *confi
             break;
         case 'n':
             config->num_joins = atoi(optarg);
-            if (config->num_joins <= 0 || config->num_joins > MAX_JOINS)
+            if (config->num_joins <= 0)
             {
-                fprintf(stderr, "Error: num-joins must be between 1 and %d\n", MAX_JOINS);
+                fprintf(stderr, "Error: num-joins must be positive\n");
+                return -1;
+            }
+            break;
+        case 'l':
+            config->joins_list = optarg;
+            config->use_list_mode = 1;
+            break;
+        case 'r':
+            config->repetitions = atoi(optarg);
+            if (config->repetitions <= 0)
+            {
+                fprintf(stderr, "Error: repetitions must be positive\n");
                 return -1;
             }
             break;
@@ -224,19 +261,21 @@ static inline char *generate_filename_common(const test_config_t *config, const 
     time_t now = time(NULL);
     struct tm *tm_now = localtime(&now);
 
-    if (config->num_joins > 0)
-    {
-        snprintf(filename, sizeof(filename),
-                 "results/performance_test%s_%04d-%02d-%02d_%02d-%02d-%02d_%d_%s.txt",
-                 variant, tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
-                 tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, config->num_joins, config->test_type);
-    }
-    else
+    // If using list mode, don't add number suffix to filename
+    if (config->use_list_mode || config->num_joins <= 0)
     {
         snprintf(filename, sizeof(filename),
                  "results/performance_test%s_%04d-%02d-%02d_%02d-%02d-%02d_%s.txt",
                  variant, tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
                  tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, config->test_type);
+    }
+    else
+    {
+        // Single num_joins value - include number in filename
+        snprintf(filename, sizeof(filename),
+                 "results/performance_test%s_%04d-%02d-%02d_%02d-%02d-%02d_%d_%s.txt",
+                 variant, tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+                 tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec, config->num_joins, config->test_type);
     }
 
     return filename;
@@ -268,6 +307,121 @@ static inline FILE *create_file_common(const test_config_t *config, const char *
     }
 
     return file;
+}
+
+static inline int parse_joins_list(const char *list_str, int **joins_array, int *count)
+{
+    if (!list_str || !joins_array || !count)
+        return -1;
+
+    int num_values = 1;
+    for (const char *p = list_str; *p; p++)
+    {
+        if (*p == ',')
+            num_values++;
+    }
+
+    *joins_array = malloc(num_values * sizeof(int));
+    if (!*joins_array)
+        return -1;
+
+    char *list_copy = strdup(list_str);
+    if (!list_copy)
+    {
+        free(*joins_array);
+        return -1;
+    }
+
+    *count = 0;
+    char *token = strtok(list_copy, ",");
+    while (token && *count < num_values)
+    {
+        int value = atoi(token);
+        if (value <= 0)
+        {
+            fprintf(stderr, "Error: Invalid join count in list: %s\n", token);
+            free(*joins_array);
+            free(list_copy);
+            return -1;
+        }
+        (*joins_array)[*count] = value;
+        (*count)++;
+        token = strtok(NULL, ",");
+    }
+
+    free(list_copy);
+    return 0;
+}
+
+static inline void calculate_aggregated_stats(const test_results_t *results, int num_results,
+                                              aggregated_results_t *aggregated)
+{
+    if (!results || !aggregated || num_results <= 0)
+        return;
+
+    aggregated->repetitions = num_results;
+    aggregated->mean_success_rate = 0.0;
+    aggregated->success_rate_variance = 0.0;
+    aggregated->mean_rtt = 0;
+    aggregated->rtt_variance = 0;
+    aggregated->mean_min_rtt = 0;
+    aggregated->mean_max_rtt = 0;
+    aggregated->overall_min_rtt = UINT64_MAX;
+    aggregated->overall_max_rtt = 0;
+
+    for (int i = 0; i < num_results; i++)
+    {
+        aggregated->mean_success_rate += results[i].success_rate;
+        aggregated->mean_rtt += results[i].mean_response_time;
+        aggregated->mean_min_rtt += results[i].min_response_time;
+        aggregated->mean_max_rtt += results[i].max_response_time;
+
+        if (results[i].min_response_time < aggregated->overall_min_rtt)
+            aggregated->overall_min_rtt = results[i].min_response_time;
+        if (results[i].max_response_time > aggregated->overall_max_rtt)
+            aggregated->overall_max_rtt = results[i].max_response_time;
+    }
+
+    aggregated->mean_success_rate /= num_results;
+    aggregated->mean_rtt /= num_results;
+    aggregated->mean_min_rtt /= num_results;
+    aggregated->mean_max_rtt /= num_results;
+
+    for (int i = 0; i < num_results; i++)
+    {
+        double success_diff = results[i].success_rate - aggregated->mean_success_rate;
+        aggregated->success_rate_variance += success_diff * success_diff;
+
+        uint64_t rtt_diff = results[i].mean_response_time > aggregated->mean_rtt ?
+                           results[i].mean_response_time - aggregated->mean_rtt :
+                           aggregated->mean_rtt - results[i].mean_response_time;
+        aggregated->rtt_variance += rtt_diff * rtt_diff;
+    }
+
+    aggregated->success_rate_variance /= num_results;
+    aggregated->rtt_variance /= num_results;
+
+    if (aggregated->overall_min_rtt == UINT64_MAX)
+        aggregated->overall_min_rtt = 0;
+}
+
+static inline void write_aggregated_results(FILE *file, const aggregated_results_t *agg)
+{
+    if (!file || !agg)
+        return;
+
+    fprintf(file, "\n=== AGGREGATED STATISTICS (%d repetitions) ===\n", agg->repetitions);
+    fprintf(file, "Mean success rate: %.2f%% (variance: %.4f)\n",
+            agg->mean_success_rate, agg->success_rate_variance);
+    fprintf(file, "Mean RTT: %lu ns (variance: %lu)\n",
+            agg->mean_rtt, agg->rtt_variance);
+    fprintf(file, "Mean minimum RTT: %lu ns\n", agg->mean_min_rtt);
+    fprintf(file, "Mean maximum RTT: %lu ns\n", agg->mean_max_rtt);
+    fprintf(file, "Overall minimum RTT: %lu ns\n", agg->overall_min_rtt);
+    fprintf(file, "Overall maximum RTT: %lu ns\n", agg->overall_max_rtt);
+    fprintf(file, "Success rate standard deviation: %.2f%%\n",
+            sqrt(agg->success_rate_variance));
+    fprintf(file, "RTT standard deviation: %.0f ns\n", sqrt((double)agg->rtt_variance));
 }
 
 #endif

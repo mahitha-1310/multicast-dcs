@@ -103,7 +103,7 @@ make tc
 
 **Components built:**
 - `build/tc_rp.o` - TC eBPF program for RP
-- `build/tc_rpa.o` - TC eBPF program for RPA  
+- `build/tc_rpa.o` - TC eBPF program for RPA
 - `build/loader` - eBPF program loader
 - `build/rp` - RP userspace daemon (works with eBPF maps)
 - `build/rpa` - RPA userspace daemon (works with eBPF maps)
@@ -124,6 +124,39 @@ sudo ./build/rpa rpa.conf
 
 ./build/peer peer.conf
 ```
+
+### 4. hXDP Hardware-Accelerated Version
+
+**Build:**
+```sh
+make hxdp
+```
+
+**Components built:**
+- `build/hxdp_rp.o` - hXDP-compatible RP program with linear control flow
+- `build/hxdp_rpa.o` - hXDP-compatible RPA program with linear control flow
+
+**Features:**
+- **Simplified control flow**: Linear execution paths to minimize register pressure
+- **Sephirot CPU compatible**: Optimized for hXDP's FPGA-based soft CPU architecture
+- **Minimal register usage**: Reduced variable declarations and reused registers
+- **Single-file implementation**: No complex macros or includes
+
+**Usage with hXDP platform:**
+```sh
+# Compile for hXDP (these .o files are compatible with hXDP's parallelizer)
+make hxdp
+
+# Use hxdp_rp.o and hxdp_rpa.o with your hXDP deployment tools
+# Follow hXDP documentation for loading programs onto NetFPGA-SUME platform
+```
+
+**Key differences from regular XDP:**
+- **No macro complexity**: Direct implementation without DEFINE_ROUTER macros
+- **Linear code paths**: Uses goto labels instead of nested switch statements
+- **Reduced map operations**: Minimal map lookups per execution path
+- **Fixed data structures**: Uses existing ip_ifindex_t and mcds_i types
+- **Register-conscious**: Designed to avoid "too many registers" compilation errors
 
 ## Performance Testing
 
