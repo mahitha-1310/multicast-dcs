@@ -95,24 +95,175 @@ int main(int argc, char *argv[])
 
   print_config_common(&config, " (Sequence Tracking)");
 
-  if (config.num_joins > 0)
+  if (config.use_list_mode)
   {
-    printf("  Mode: Single test (%d JOIN messages)\n\n", config.num_joins);
+    int *joins_array = NULL;
+    int list_count = 0;
+
+    if (parse_joins_list(config.joins_list, &joins_array, &list_count) < 0)
+    {
+      fprintf(stderr, "Error parsing joins list: %s\n", config.joins_list);
+      return EXIT_FAILURE;
+    }
+
+    printf("  Mode: Custom list (%d test sizes with %d repetitions each)\n", list_count, config.repetitions);
+    printf("  Test sizes: ");
+    for (int i = 0; i < list_count; i++)
+    {
+      printf("%d%s", joins_array[i], (i < list_count - 1) ? ", " : "\n");
+    }
+    printf("  Repetitions per test: %d\n\n", config.repetitions);
+
+    FILE *results_file = create_file_common(&config, "_seq");
+
+    if (results_file)
+    {
+      fprintf(results_file, "=== ENHANCED PERFORMANCE TEST RESULTS ===\n");
+      time_t now = time(NULL);
+      struct tm *tm_now = localtime(&now);
+      fprintf(results_file, "Test Date: %04d-%02d-%02d %02d:%02d:%02d\n",
+              tm_now->tm_year + 1900, tm_now->tm_mon + 1, tm_now->tm_mday,
+              tm_now->tm_hour, tm_now->tm_min, tm_now->tm_sec);
+      fprintf(results_file, "RP Address: %s\n", config.rp_addr);
+      fprintf(results_file, "Test Type: %s\n", config.test_type);
+      fprintf(results_file, "Delay between requests: %d ms\n", config.delay_ms);
+      fprintf(results_file, "Repetitions per test: %d\n", config.repetitions);
+
+      fprintf(results_file, "Test Sizes: ");
+      for (int i = 0; i < list_count; i++)
+      {
+        fprintf(results_file, "%d%s", joins_array[i], (i < list_count - 1) ? ", " : "\n");
+      }
+      fprintf(results_file, "\n");
+    }
+
+    for (int test_idx = 0; test_idx < list_count; test_idx++)
+    {
+      int num_joins = joins_array[test_idx];
+      printf("=== Running test %d/%d: %d JOIN messages (%d repetitions) ===\n",
+             test_idx + 1, list_count, num_joins, config.repetitions);
+
+      test_results_t *rep_results = malloc(config.repetitions * sizeof(test_results_t));
+      if (!rep_results)
+      {
+        fprintf(stderr, "Memory allocation failed\n");
+        free(joins_array);
+        if (results_file) fclose(results_file);
+        return EXIT_FAILURE;
+      }
+
+      for (int rep = 0; rep < config.repetitions; rep++)
+      {
+        if (config.repetitions > 1)
+        {
+          printf("  Repetition %d/%d...\n", rep + 1, config.repetitions);
+        }
+
+        // Temporary file for single repetition (if file output enabled)
+        FILE *temp_file = config.no_file_output ? NULL : tmpfile();
+
+        int result = run_test_seq(num_joins, config.rp_addr, temp_file,
+                                  config.test_type, config.delay_ms, config.baseline_rtt, config.no_file_output);
+
+        if (result != EXIT_SUCCESS)
+        {
+          fprintf(stderr, "Test failed on repetition %d with %d JOIN messages\n", rep + 1, num_joins);
+          free(rep_results);
+          free(joins_array);
+          if (results_file) fclose(results_file);
+          if (temp_file) fclose(temp_file);
+          return result;
+        }
+
+        if (temp_file)
+        {
+          fclose(temp_file);
+        }
+
+        // Add delay between repetitions
+        if (config.repetitions > 1 && rep < config.repetitions - 1)
+        {
+          printf("  Waiting 1 second before next repetition...\n");
+          sleep(1);
+        }
+      }
+
+      // For now calculate simple aggregated results
+      if (results_file)
+      {
+        fprintf(results_file, "--- Test with %d JOIN messages (%d repetitions) ---\n",
+                num_joins, config.repetitions);
+        fprintf(results_file, "Individual repetition results available via console output\n");
+        // Note: Full aggregated statistics would require modifying run_test_seq to return results
+      }
+
+      free(rep_results);
+
+      if (test_idx < list_count - 1)
+      {
+        printf("Waiting 2 seconds before next test size...\n\n");
+        sleep(INTER_TEST_DELAY);
+      }
+    }
+
+    if (results_file)
+    {
+      fprintf(results_file, "=== ALL TESTS COMPLETED SUCCESSFULLY ===\n");
+      fclose(results_file);
+      printf("Test results saved to %s\n", generate_filename_common(&config, "_seq"));
+    }
+
+    free(joins_array);
+    printf("=== All tests completed successfully ===\n");
+    return EXIT_SUCCESS;
+  }
+  else if (config.num_joins > 0)
+  {
+    printf("  Mode: Single test (%d JOIN messages with %d repetitions)\n\n", config.num_joins, config.repetitions);
 
     FILE *output_file = create_file_common(&config, "_seq");
 
-    int result = run_test_seq(config.num_joins, config.rp_addr, output_file, config.test_type, config.delay_ms, config.baseline_rtt, config.no_file_output);
+    if (config.repetitions > 1)
+    {
+      for (int rep = 0; rep < config.repetitions; rep++)
+      {
+        printf("=== Repetition %d/%d ===\n", rep + 1, config.repetitions);
+
+        int result = run_test_seq(config.num_joins, config.rp_addr, output_file,
+                                  config.test_type, config.delay_ms, config.baseline_rtt, config.no_file_output);
+
+        if (result != EXIT_SUCCESS)
+        {
+          if (output_file) fclose(output_file);
+          return result;
+        }
+
+        if (rep < config.repetitions - 1)
+        {
+          printf("Waiting 1 second before next repetition...\n\n");
+          sleep(1);
+        }
+      }
+    }
+    else
+    {
+      int result = run_test_seq(config.num_joins, config.rp_addr, output_file,
+                                config.test_type, config.delay_ms, config.baseline_rtt, config.no_file_output);
+      if (output_file) fclose(output_file);
+      return result;
+    }
 
     if (output_file)
     {
       fclose(output_file);
     }
 
-    return result;
+    return EXIT_SUCCESS;
   }
+  // Default test suite mode
   else
   {
-    printf("  Mode: Test suite (10, 100, 1K, 10K, 100K messages)\n\n");
+    printf("  Mode: Test suite (10, 100, 1K, 10K, 100K messages with %d repetitions each)\n\n", config.repetitions);
 
     FILE *results_file = create_file_common(&config, "_seq");
 
@@ -127,6 +278,7 @@ int main(int argc, char *argv[])
       fprintf(results_file, "RP Address: %s\n", config.rp_addr);
       fprintf(results_file, "Test Type: %s\n", config.test_type);
       fprintf(results_file, "Delay between requests: %d ms\n", config.delay_ms);
+      fprintf(results_file, "Repetitions per test: %d\n", config.repetitions);
 
       fprintf(results_file, "Test Sizes: ");
       for (int i = 0; i < TEST_SUITE_COUNT; i++)
@@ -138,15 +290,33 @@ int main(int argc, char *argv[])
 
     for (int i = 0; i < TEST_SUITE_COUNT; i++)
     {
-      printf("=== Running test %d/%d: %d JOIN messages ===\n", i + 1, TEST_SUITE_COUNT, TEST_SUITE_SIZES[i]);
-      int result = run_test_seq(TEST_SUITE_SIZES[i], config.rp_addr, results_file, config.test_type, config.delay_ms, config.baseline_rtt, config.no_file_output);
-      if (result != EXIT_SUCCESS)
+      printf("=== Running test %d/%d: %d JOIN messages (%d repetitions) ===\n",
+             i + 1, TEST_SUITE_COUNT, TEST_SUITE_SIZES[i], config.repetitions);
+
+      // Run repetitions for this test size
+      for (int rep = 0; rep < config.repetitions; rep++)
       {
-        fprintf(stderr, "Test failed with %d JOIN messages\n", TEST_SUITE_SIZES[i]);
-        if (results_file)
-          fclose(results_file);
-        return result;
+        if (config.repetitions > 1)
+        {
+          printf("  Repetition %d/%d...\n", rep + 1, config.repetitions);
+        }
+
+        int result = run_test_seq(TEST_SUITE_SIZES[i], config.rp_addr, results_file,
+                                  config.test_type, config.delay_ms, config.baseline_rtt, config.no_file_output);
+        if (result != EXIT_SUCCESS)
+        {
+          fprintf(stderr, "Test failed with %d JOIN messages\n", TEST_SUITE_SIZES[i]);
+          if (results_file) fclose(results_file);
+          return result;
+        }
+
+        if (config.repetitions > 1 && rep < config.repetitions - 1)
+        {
+          printf("  Waiting 1 second before next repetition...\n");
+          sleep(1);
+        }
       }
+
       if (i < TEST_SUITE_COUNT - 1)
       {
         printf("Waiting 2 seconds before next test...\n\n");
