@@ -3,6 +3,10 @@
 #include <linux/ipv6.h>
 #include <linux/types.h>
 #include <linux/pkt_cls.h>
+
+// Missing kernel type definitions (must be before bpf_helpers.h)
+typedef __u32 __wsum;
+
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_endian.h>
 
@@ -10,9 +14,6 @@
 #define MAX_ENTRIES 1024
 #define MAX_IFACES 16
 #define IP_PORT 222
-
-// Missing kernel type definitions
-typedef __u32 __wsum;
 
 // XDP action codes
 #define XDP_ABORTED 0
