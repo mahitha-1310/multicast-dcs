@@ -1,12 +1,48 @@
 #include <linux/bpf.h>
 #include <linux/if_ether.h>
 #include <linux/ipv6.h>
+#include <linux/types.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_endian.h>
-#include "../common/constants.h"
-#include "../interface/types.h"
-#include "../interface/mdcs.h"
-#include "../common/mdcs.h"
+
+// Define constants locally to avoid userspace header conflicts
+#define MAX_ENTRIES 1024
+#define MAX_IFACES 16
+#define IP_PORT 222
+
+// Define types locally
+typedef struct {
+    struct in6_addr ip;
+    __u32 ifindex;
+    __u64 join_time;
+} ip_ifindex_t;
+
+typedef enum {
+    JOIN = 0,
+    JOIN_ACK = 1,
+    JOIN_DENIED = 2,
+    LEAVE = 3,
+    LEAVE_ACK = 4,
+    LEAVE_FAIL = 5,
+    KEEP_ALIVE = 6,
+    KEEP_ALIVE_ACK = 7,
+    ERROR = 8,
+    MESH_JOIN = 9,
+    MESH_JOIN_ACK = 10,
+    MESH_JOIN_DENIED = 11,
+    MESH_LEAVE = 12,
+    MESH_LEAVE_ACK = 13,
+    MESH_LEAVE_FAIL = 14,
+    MESH_KEEP_ALIVE = 15,
+    MESH_KEEP_ALIVE_ACK = 16,
+    DATA_PLANE = 17
+} MCDS_T;
+
+typedef struct {
+    MCDS_T state;
+    __u32 data_length;
+    unsigned char data[];
+} mcds_i;
 
 // Use existing data structures but simplify control flow
 struct {
