@@ -13,7 +13,7 @@ LIBBPF_INSTALL_DIR = $(LIBBPF_DIR)
 LIBBPF_HEADERS = $(LIBBPF_DIR)/../include
 
 CC = clang
-BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra
+BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra -I$(LIBBPF_HEADERS)
 CFLAGS = -Wall -Wextra -O2 -g -I$(LIBBPF_HEADERS) -I$(COMMON_DIR) -I$(INTERFACE_DIR)
 LDFLAGS = $(LIBBPF_INSTALL_DIR)/libbpf.a -lelf -lz
 
