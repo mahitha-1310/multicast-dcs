@@ -2,6 +2,7 @@
 #include <linux/if_ether.h>
 #include <linux/ipv6.h>
 #include <linux/types.h>
+#include <linux/pkt_cls.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_endian.h>
 
@@ -9,6 +10,23 @@
 #define MAX_ENTRIES 1024
 #define MAX_IFACES 16
 #define IP_PORT 222
+
+// XDP action codes
+#define XDP_ABORTED 0
+#define XDP_DROP 1
+#define XDP_PASS 2
+#define XDP_TX 3
+#define XDP_REDIRECT 4
+
+// XDP metadata structure
+struct xdp_md {
+    __u32 data;
+    __u32 data_end;
+    __u32 data_meta;
+    __u32 ingress_ifindex;
+    __u32 rx_queue_index;
+    __u32 egress_ifindex;
+};
 
 // Define types locally
 typedef struct {
