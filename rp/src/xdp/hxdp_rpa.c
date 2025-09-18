@@ -11,6 +11,9 @@
 #define MAX_IFACES 16
 #define IP_PORT 222
 
+// Missing kernel type definitions
+typedef __u32 __wsum;
+
 // XDP action codes
 #define XDP_ABORTED 0
 #define XDP_DROP 1
