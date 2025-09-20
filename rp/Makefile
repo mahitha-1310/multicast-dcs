@@ -11,10 +11,11 @@ LOADER_DIR = loader
 LIBBPF_DIR = libbpf/src
 LIBBPF_INSTALL_DIR = $(LIBBPF_DIR)
 LIBBPF_HEADERS = $(LIBBPF_DIR)/../include
+LIBBPF_UAPI = $(LIBBPF_DIR)/../include/uapi
 
 CC = clang
 BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra -I$(LIBBPF_HEADERS)
-CFLAGS = -Wall -Wextra -O2 -g -I$(LIBBPF_HEADERS) -I$(COMMON_DIR) -I$(INTERFACE_DIR)
+CFLAGS = -Wall -Wextra -O2 -g -I$(LIBBPF_UAPI) -I$(LIBBPF_HEADERS) -I$(COMMON_DIR) -I$(INTERFACE_DIR)
 LDFLAGS = $(LIBBPF_INSTALL_DIR)/libbpf.a -lelf -lz
 
 TC_PROG = $(BUILD_DIR)/tc_rp.o
