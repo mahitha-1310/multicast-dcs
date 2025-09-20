@@ -114,7 +114,6 @@ int test_rp_router(struct xdp_md *ctx)
         return XDP_PASS;
 
     mcds_test *msg = msg_start;
-    __u64 ts = bpf_ktime_get_ns();
 
     // Handle JOIN requests - WORST-CASE TESTING VERSION
     if (msg->state == JOIN) {
@@ -122,13 +121,14 @@ int test_rp_router(struct xdp_md *ctx)
         ip_ifindex_t key;
         key.ip = ip6h->saddr;
         key.ifindex = ctx->ingress_ifindex;
-        key.join_time = ts;
+        key.join_time = bpf_ktime_get_ns();
 
         // EXPENSIVE OP 1: Always do map lookup (simulate search work)
         __u64 *existing_ts = bpf_map_lookup_elem(&peer_list, &key);
         (void)existing_ts; // Suppress unused variable warning
 
         // EXPENSIVE OP 2: Always update/add peer (no early exit for duplicates)
+        __u64 ts = bpf_ktime_get_ns();
         int ret = bpf_map_update_elem(&peer_list, &key, &ts, BPF_ANY);
         (void)ret; // Always proceed regardless of result for worst-case testing
 
@@ -143,6 +143,10 @@ int test_rp_router(struct xdp_md *ctx)
             bpf_map_update_elem(&iface_counter, &ifindex, &new_count, BPF_NOEXIST);
         }
 
+        // Always send JOIN_ACK for consistent testing
+        msg->state = JOIN_ACK;
+        msg->timestamp = ts;
+
         // Swap MAC addresses
         unsigned char temp_mac[6];
         __builtin_memcpy(temp_mac, eth->h_dest, 6);
@@ -153,11 +157,6 @@ int test_rp_router(struct xdp_md *ctx)
         struct in6_addr temp_ip = ip6h->saddr;
         ip6h->saddr = ip6h->daddr;
         ip6h->daddr = temp_ip;
-
-        // Always send JOIN_ACK for consistent testing
-        msg->state = JOIN_ACK;
-        msg->timestamp = ts;
-        // Keep original sequence number for tracking
 
         return bpf_redirect(ctx->ingress_ifindex, 0);
     }
