@@ -191,13 +191,16 @@ test: test-seq
 	@echo "Note: Legacy test target redirects to test-seq (sequence-aware tests)"
 
 .PHONY: test-seq
-test-seq: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_XDP_RP_SEQ) $(TEST_TC_RP_SEQ) $(LOADER)
+test-seq: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(LOADER)
 	@echo "Sequence test programs built successfully in $(BUILD_DIR)/"
 	@echo "  $(TEST_PEER_SEQ) - Performance test client with sequence tracking"
 	@echo "  $(TEST_RP_SEQ) - Userspace RP with sequence support"
-	@echo "  $(TEST_XDP_RP_SEQ) - XDP BPF RP with sequence support"
-	@echo "  $(TEST_TC_RP_SEQ) - TC BPF RP with sequence support"
 	@echo "  $(LOADER) - BPF program loader"
+	@echo ""
+	@echo "Note: XDP/TC BPF test programs have header conflicts. Use individual targets:"
+	@echo "  make $(TEST_XDP_RP_SEQ) - XDP BPF RP with sequence support (may fail)"
+	@echo "  make $(TEST_TC_RP_SEQ) - TC BPF RP with sequence support (may fail)"
+	@echo "  make test-seq-hxdp - Working hXDP-compatible test programs"
 
 .PHONY: test-seq-hxdp
 test-seq-hxdp: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_HXDP_RP_SEQ) $(LOADER)
@@ -206,6 +209,7 @@ test-seq-hxdp: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_HXDP_RP_SEQ) $(LOADER)
 	@echo "  $(TEST_RP_SEQ) - Userspace RP with sequence support"
 	@echo "  $(TEST_HXDP_RP_SEQ) - hXDP BPF RP with sequence support (hardware-accelerated compatible)"
 	@echo "  $(LOADER) - BPF program loader"
+
 
 .PHONY: test-hxdp
 test-hxdp: $(TEST_HXDP_RP_SEQ)
