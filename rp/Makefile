@@ -33,6 +33,7 @@ TEST_PEER_SEQ = $(BUILD_DIR)/test_peer_seq
 TEST_RP_SEQ = $(BUILD_DIR)/test_rp_seq
 TEST_XDP_RP_SEQ = $(BUILD_DIR)/test_xdp_rp_seq.o
 TEST_TC_RP_SEQ = $(BUILD_DIR)/test_tc_rp_seq.o
+TEST_HXDP_RP_SEQ = $(BUILD_DIR)/test_hxdp_rp_seq.o
 
 TC_SOURCES = $(TC_DIR)/tc_rp.c
 TC_RPA_SOURCES = $(TC_DIR)/tc_rpa.c
@@ -50,6 +51,7 @@ TEST_PEER_SEQ_SOURCES = $(TEST_DIR)/test_peer_seq.c
 TEST_RP_SEQ_SOURCES = $(TEST_DIR)/test_rp_seq.c
 TEST_XDP_RP_SEQ_SOURCES = $(TEST_DIR)/test_xdp_rp_seq.c
 TEST_TC_RP_SEQ_SOURCES = $(TEST_DIR)/test_tc_rp_seq.c
+TEST_HXDP_RP_SEQ_SOURCES = $(TEST_DIR)/test_hxdp_rp_seq.c
 COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h) $(wildcard $(TEST_DIR)/include/*.h)
 
 .DEFAULT_GOAL := userspace
@@ -150,6 +152,10 @@ $(TEST_TC_RP_SEQ): $(TEST_TC_RP_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 	@echo "Building test TC sequence program: $@"
 	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(TEST_DIR) -c $(TEST_TC_RP_SEQ_SOURCES) -o $@
 
+$(TEST_HXDP_RP_SEQ): $(TEST_HXDP_RP_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
+	@echo "Building test hXDP sequence program: $@"
+	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(TEST_DIR) -c $(TEST_HXDP_RP_SEQ_SOURCES) -o $@
+
 .PHONY: userspace tc xdp hxdp all test loader peer rp rpa rp_complete rpa_complete tc_prog tc_rpa_prog xdp_prog xdp_rpa_prog hxdp_rp_prog hxdp_rpa_prog
 loader: $(LOADER)
 tc_prog: $(TC_PROG)
@@ -184,13 +190,19 @@ test: test-seq
 	@echo "Note: Legacy test target redirects to test-seq (sequence-aware tests)"
 
 .PHONY: test-seq
-test-seq: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_XDP_RP_SEQ) $(TEST_TC_RP_SEQ) $(LOADER)
+test-seq: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_XDP_RP_SEQ) $(TEST_TC_RP_SEQ) $(TEST_HXDP_RP_SEQ) $(LOADER)
 	@echo "Sequence test programs built successfully in $(BUILD_DIR)/"
 	@echo "  $(TEST_PEER_SEQ) - Performance test client with sequence tracking"
 	@echo "  $(TEST_RP_SEQ) - Userspace RP with sequence support"
 	@echo "  $(TEST_XDP_RP_SEQ) - XDP BPF RP with sequence support"
 	@echo "  $(TEST_TC_RP_SEQ) - TC BPF RP with sequence support"
+	@echo "  $(TEST_HXDP_RP_SEQ) - hXDP BPF RP with sequence support"
 	@echo "  $(LOADER) - BPF program loader"
+
+.PHONY: test-hxdp
+test-hxdp: $(TEST_HXDP_RP_SEQ)
+	@echo "hXDP test programs built successfully in $(BUILD_DIR)/"
+	@echo "  $(TEST_HXDP_RP_SEQ) - hXDP BPF RP with sequence support (hardware-accelerated compatible)"
 
 
 .PHONY: clean
