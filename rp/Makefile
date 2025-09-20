@@ -191,7 +191,7 @@ test: test-seq
 	@echo "Note: Legacy test target redirects to test-seq (sequence-aware tests)"
 
 .PHONY: test-seq
-test-seq: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_TC_RP_SEQ) $(TEST_HXDP_RP_SEQ) $(LOADER)
+test-seq: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_HXDP_RP_SEQ) $(LOADER)
 	@echo "Sequence test programs built successfully in $(BUILD_DIR)/"
 	@echo "  $(TEST_PEER_SEQ) - Performance test client with sequence tracking"
 	@echo "  $(TEST_RP_SEQ) - Userspace RP with sequence support"
