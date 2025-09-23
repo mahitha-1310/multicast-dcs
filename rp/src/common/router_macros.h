@@ -1,15 +1,7 @@
 #ifndef ROUTER_MACROS_H
 #define ROUTER_MACROS_H
 
-#include <linux/bpf.h>
-#include <linux/if_ether.h>
-#include <linux/ipv6.h>
-#include <linux/pkt_cls.h>
-#include <bpf/bpf_helpers.h>
-#include <bpf/bpf_endian.h>
-#include "constants.h"
-#include "../interface/mdcs.h"
-#include "mdcs.h"
+// Note: All required headers and definitions are included via bpf_defs.h
 
 #define DEFINE_ROUTER(prog_type, prog_name, peer_map, counter_map,             \
                       join_state, leave_state, keepalive_state,                \

@@ -11,6 +11,7 @@
 // Define constants locally to avoid userspace header conflicts
 #define MAX_ENTRIES 1024
 #define MAX_IFACES 16
+#define MAX_ENTRIES_MESH 15
 #define IP_PORT 222
 
 // XDP action codes
