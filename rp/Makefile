@@ -14,7 +14,8 @@ LIBBPF_HEADERS = $(LIBBPF_DIR)/../include
 LIBBPF_UAPI = $(LIBBPF_DIR)/../include/uapi
 
 CC = clang
-BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra -I$(LIBBPF_HEADERS)
+BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra
+HXDP_BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra -I$(LIBBPF_HEADERS)
 CFLAGS = -Wall -Wextra -O2 -g -I$(LIBBPF_UAPI) -I$(LIBBPF_HEADERS) -I$(COMMON_DIR) -I$(INTERFACE_DIR)
 LDFLAGS = $(LIBBPF_INSTALL_DIR)/libbpf.a -lelf -lz
 
@@ -106,11 +107,11 @@ $(XDP_RPA_PROG): $(XDP_RPA_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 
 $(HXDP_RP_PROG): $(HXDP_RP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 	@echo "Building hXDP RP program: $@"
-	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(HXDP_RP_SOURCES) -o $@
+	$(CC) $(HXDP_BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(HXDP_RP_SOURCES) -o $@
 
 $(HXDP_RPA_PROG): $(HXDP_RPA_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 	@echo "Building hXDP RPA program: $@"
-	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(HXDP_RPA_SOURCES) -o $@
+	$(CC) $(HXDP_BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(HXDP_RPA_SOURCES) -o $@
 
 $(LOADER): $(LOADER_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 	@echo "Building loader: $@"
@@ -155,7 +156,7 @@ $(TEST_TC_RP_SEQ): $(TEST_TC_RP_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 
 $(TEST_HXDP_RP_SEQ): $(TEST_HXDP_RP_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 	@echo "Building test hXDP sequence program: $@"
-	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(TEST_DIR) -c $(TEST_HXDP_RP_SEQ_SOURCES) -o $@
+	$(CC) $(HXDP_BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(TEST_DIR) -c $(TEST_HXDP_RP_SEQ_SOURCES) -o $@
 
 .PHONY: userspace tc xdp hxdp all test loader peer rp rpa rp_complete rpa_complete tc_prog tc_rpa_prog xdp_prog xdp_rpa_prog hxdp_rp_prog hxdp_rpa_prog
 loader: $(LOADER)
@@ -191,16 +192,13 @@ test: test-seq
 	@echo "Note: Legacy test target redirects to test-seq (sequence-aware tests)"
 
 .PHONY: test-seq
-test-seq: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(LOADER)
+test-seq: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_XDP_RP_SEQ) $(TEST_TC_RP_SEQ) $(LOADER)
 	@echo "Sequence test programs built successfully in $(BUILD_DIR)/"
 	@echo "  $(TEST_PEER_SEQ) - Performance test client with sequence tracking"
 	@echo "  $(TEST_RP_SEQ) - Userspace RP with sequence support"
+	@echo "  $(TEST_XDP_RP_SEQ) - XDP BPF RP with sequence support"
+	@echo "  $(TEST_TC_RP_SEQ) - TC BPF RP with sequence support"
 	@echo "  $(LOADER) - BPF program loader"
-	@echo ""
-	@echo "Note: XDP/TC BPF test programs have header conflicts. Use individual targets:"
-	@echo "  make $(TEST_XDP_RP_SEQ) - XDP BPF RP with sequence support (may fail)"
-	@echo "  make $(TEST_TC_RP_SEQ) - TC BPF RP with sequence support (may fail)"
-	@echo "  make test-seq-hxdp - Working hXDP-compatible test programs"
 
 .PHONY: test-seq-hxdp
 test-seq-hxdp: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_HXDP_RP_SEQ) $(LOADER)
