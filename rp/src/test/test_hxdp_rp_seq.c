@@ -3,10 +3,6 @@
 #include <linux/ipv6.h>
 #include <linux/types.h>
 #include <linux/pkt_cls.h>
-
-// Missing kernel type definitions (must be before bpf_helpers.h)
-typedef __u32 __wsum;
-
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_endian.h>
 

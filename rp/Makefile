@@ -14,8 +14,8 @@ LIBBPF_HEADERS = $(LIBBPF_DIR)/../include
 LIBBPF_UAPI = $(LIBBPF_DIR)/../include/uapi
 
 CC = clang
-BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra
-HXDP_BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra -I$(LIBBPF_HEADERS)
+BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra -I$(LIBBPF_HEADERS) -D__wsum=__u32
+HXDP_BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra -I$(LIBBPF_HEADERS) -D__wsum=__u32
 CFLAGS = -Wall -Wextra -O2 -g -I$(LIBBPF_UAPI) -I$(LIBBPF_HEADERS) -I$(COMMON_DIR) -I$(INTERFACE_DIR)
 LDFLAGS = $(LIBBPF_INSTALL_DIR)/libbpf.a -lelf -lz
 
