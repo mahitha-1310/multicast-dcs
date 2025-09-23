@@ -10,22 +10,12 @@
 #define MAX_IFACES 16
 #define IP_PORT 222
 
-// XDP action codes
+// XDP action codes (now come from UAPI headers, but keeping for compatibility)
 #define XDP_ABORTED 0
 #define XDP_DROP 1
 #define XDP_PASS 2
 #define XDP_TX 3
 #define XDP_REDIRECT 4
-
-// XDP metadata structure
-struct xdp_md {
-    __u32 data;
-    __u32 data_end;
-    __u32 data_meta;
-    __u32 ingress_ifindex;
-    __u32 rx_queue_index;
-    __u32 egress_ifindex;
-};
 
 // Define types locally
 typedef struct {
