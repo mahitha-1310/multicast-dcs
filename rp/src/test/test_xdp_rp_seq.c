@@ -1,7 +1,7 @@
-#include <linux/bpf.h>
 #include <linux/if_ether.h>
 #include <linux/ipv6.h>
 #include <linux/types.h>
+#include <uapi/linux/bpf.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_endian.h>
 
