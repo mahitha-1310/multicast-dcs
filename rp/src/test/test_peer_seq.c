@@ -60,7 +60,7 @@ typedef struct
   advanced_statistics_t *advanced_stats;
 } recv_thread_seq_data_t;
 
-int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int no_file_output, advanced_statistics_t *out_stats);
+int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int no_file_output, advanced_statistics_t *out_stats, double *out_success_rate);
 void *send_thread_seq(void *arg);
 void *recv_thread_seq(void *arg);
 
@@ -179,8 +179,9 @@ int main(int argc, char *argv[])
         // Temporary file for single repetition (if file output enabled)
         FILE *temp_file = config.no_file_output ? NULL : tmpfile();
 
+        double success_rate;
         int result = run_test_seq(num_joins, config.rp_addr, temp_file,
-                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats); // Suppress individual results
+                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats, &success_rate); // Suppress individual results
 
         if (result != EXIT_SUCCESS)
         {
@@ -196,7 +197,7 @@ int main(int argc, char *argv[])
 
         // Add this repetition's results to cross-repetition stats
         if (rep_stats.is_calculated) {
-          add_repetition_result(&cross_stats, &rep_stats);
+          add_repetition_result(&cross_stats, &rep_stats, success_rate);
         }
 
         cleanup_advanced_statistics(&rep_stats);
@@ -270,7 +271,7 @@ int main(int argc, char *argv[])
         printf("=== Repetition %d/%d ===\n", rep + 1, config.repetitions);
 
         int result = run_test_seq(config.num_joins, config.rp_addr, output_file,
-                                  config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL); // Show console output for single tests
+                                  config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL, NULL); // Show console output for single tests
 
         if (result != EXIT_SUCCESS)
         {
@@ -288,7 +289,7 @@ int main(int argc, char *argv[])
     else
     {
       int result = run_test_seq(config.num_joins, config.rp_addr, output_file,
-                                config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL); // Show console output for single tests
+                                config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL, NULL); // Show console output for single tests
       if (output_file) fclose(output_file);
       return result;
     }
@@ -356,8 +357,9 @@ int main(int argc, char *argv[])
           continue;
         }
 
+        double success_rate;
         int result = run_test_seq(TEST_SUITE_SIZES[i], config.rp_addr, NULL,
-                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats); // Suppress individual results, no temp file
+                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats, &success_rate); // Suppress individual results, no temp file
         if (result != EXIT_SUCCESS)
         {
           fprintf(stderr, "Test failed with %d JOIN messages\n", TEST_SUITE_SIZES[i]);
@@ -369,7 +371,7 @@ int main(int argc, char *argv[])
 
         // Add this repetition's results to cross-repetition stats
         if (rep_stats.is_calculated) {
-          add_repetition_result(&cross_stats, &rep_stats);
+          add_repetition_result(&cross_stats, &rep_stats, success_rate);
         }
 
         cleanup_advanced_statistics(&rep_stats);
@@ -423,7 +425,7 @@ int main(int argc, char *argv[])
   }
 }
 
-int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int suppress_console_output, advanced_statistics_t *out_stats)
+int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int suppress_console_output, advanced_statistics_t *out_stats, double *out_success_rate)
 {
   struct sockaddr_in6 dest_addr;
   int sockfd;
@@ -506,12 +508,20 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
   pthread_join(send_tid, NULL);
   pthread_join(recv_tid, NULL);
 
+  // Calculate success rate
+  double success_rate = (double)replies_received / num_joins * 100.0;
+
+  // Output success rate if requested
+  if (out_success_rate) {
+    *out_success_rate = success_rate;
+  }
+
   // Only print console results if not suppressed
   if (!suppress_console_output) {
     printf("\n=== Test Results (%s) ===\n", test_type);
     printf("Joins sent: %d\n", num_joins);
     printf("Replies received: %d\n", replies_received);
-    printf("Success rate: %.2f%%\n", (double)replies_received / num_joins * 100.0);
+    printf("Success rate: %.2f%%\n", success_rate);
 
     if (replies_received > 0)
     {

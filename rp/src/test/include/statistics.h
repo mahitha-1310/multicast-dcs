@@ -441,6 +441,12 @@ typedef struct {
     uint64_t cross_min_rtt;      // Minimum across all repetitions
     uint64_t cross_max_rtt;      // Maximum across all repetitions
     double cross_95p_avg;        // Average of 95th percentiles
+    double cross_min_avg;        // Average of minimum RTTs across repetitions
+    double cross_max_avg;        // Average of maximum RTTs across repetitions
+
+    // Success rate metrics
+    double *success_rates;       // Success rate for each repetition
+    double avg_success_rate;     // Average success rate across repetitions
 
     // Consistency metrics
     double consistency_score;    // Lower = more consistent (CV of means)
@@ -457,15 +463,17 @@ static inline int init_cross_repetition_stats(cross_repetition_stats_t *stats, s
     stats->percentile_95s = malloc(max_repetitions * sizeof(double));
     stats->min_rtts = malloc(max_repetitions * sizeof(uint64_t));
     stats->max_rtts = malloc(max_repetitions * sizeof(uint64_t));
+    stats->success_rates = malloc(max_repetitions * sizeof(double));
 
     if (!stats->mean_rtts || !stats->median_rtts || !stats->percentile_95s ||
-        !stats->min_rtts || !stats->max_rtts) {
+        !stats->min_rtts || !stats->max_rtts || !stats->success_rates) {
         // Cleanup on failure
         free(stats->mean_rtts);
         free(stats->median_rtts);
         free(stats->percentile_95s);
         free(stats->min_rtts);
         free(stats->max_rtts);
+        free(stats->success_rates);
         return -1;
     }
 
@@ -484,11 +492,12 @@ static inline void cleanup_cross_repetition_stats(cross_repetition_stats_t *stat
     free(stats->percentile_95s);
     free(stats->min_rtts);
     free(stats->max_rtts);
+    free(stats->success_rates);
 
     memset(stats, 0, sizeof(cross_repetition_stats_t));
 }
 
-static inline int add_repetition_result(cross_repetition_stats_t *cross_stats, const advanced_statistics_t *rep_stats) {
+static inline int add_repetition_result(cross_repetition_stats_t *cross_stats, const advanced_statistics_t *rep_stats, double success_rate) {
     if (!cross_stats || !rep_stats || !rep_stats->is_calculated) return -1;
     if (cross_stats->repetition_count >= cross_stats->sample_capacity) return -1;
 
@@ -499,6 +508,7 @@ static inline int add_repetition_result(cross_repetition_stats_t *cross_stats, c
     cross_stats->percentile_95s[idx] = (double)rep_stats->percentile_95;
     cross_stats->min_rtts[idx] = rep_stats->min_rtt;
     cross_stats->max_rtts[idx] = rep_stats->max_rtt;
+    cross_stats->success_rates[idx] = success_rate;
 
     // Update cross-repetition min/max
     if (rep_stats->min_rtt < cross_stats->cross_min_rtt) {
@@ -521,15 +531,23 @@ static inline int calculate_cross_repetition_stats(cross_repetition_stats_t *sta
 
     // Calculate averages
     double sum_means = 0.0, sum_medians = 0.0, sum_95p = 0.0;
+    double sum_mins = 0.0, sum_maxs = 0.0, sum_success = 0.0;
+
     for (size_t i = 0; i < count; i++) {
         sum_means += stats->mean_rtts[i];
         sum_medians += stats->median_rtts[i];
         sum_95p += stats->percentile_95s[i];
+        sum_mins += (double)stats->min_rtts[i];
+        sum_maxs += (double)stats->max_rtts[i];
+        sum_success += stats->success_rates[i];
     }
 
     stats->cross_mean_avg = sum_means / count;
     stats->cross_median_avg = sum_medians / count;
     stats->cross_95p_avg = sum_95p / count;
+    stats->cross_min_avg = sum_mins / count;
+    stats->cross_max_avg = sum_maxs / count;
+    stats->avg_success_rate = sum_success / count;
 
     // Calculate standard deviation of means (consistency)
     double sum_squared_diffs = 0.0;
@@ -559,6 +577,9 @@ static inline void print_cross_repetition_stats(const cross_repetition_stats_t *
     printf("Average of means: %.2f ns\n", stats->cross_mean_avg);
     printf("Average of medians: %.2f ns\n", stats->cross_median_avg);
     printf("Average of 95th percentiles: %.2f ns\n", stats->cross_95p_avg);
+    printf("Average of minimums: %.2f ns\n", stats->cross_min_avg);
+    printf("Average of maximums: %.2f ns\n", stats->cross_max_avg);
+    printf("Average success rate: %.2f%%\n", stats->avg_success_rate);
 
     printf("\n--- Cross-Repetition Range ---\n");
     printf("Absolute minimum RTT: %lu ns\n", stats->cross_min_rtt);
@@ -567,15 +588,6 @@ static inline void print_cross_repetition_stats(const cross_repetition_stats_t *
     printf("\n--- Consistency Metrics ---\n");
     printf("Std deviation of means: %.2f ns\n", stats->cross_mean_std);
     printf("Consistency score (CV): %.4f\n", stats->consistency_score);
-    if (stats->consistency_score < 0.1) {
-        printf("Performance consistency: EXCELLENT (< 10%% variation)\n");
-    } else if (stats->consistency_score < 0.2) {
-        printf("Performance consistency: GOOD (10-20%% variation)\n");
-    } else if (stats->consistency_score < 0.3) {
-        printf("Performance consistency: MODERATE (20-30%% variation)\n");
-    } else {
-        printf("Performance consistency: POOR (> 30%% variation)\n");
-    }
 
     if (baseline_rtt > 0) {
         printf("\n--- Baseline Adjusted Results ---\n");
@@ -594,6 +606,9 @@ static inline void write_cross_repetition_stats_file(FILE *file, const cross_rep
     fprintf(file, "Average of means: %.2f ns\n", stats->cross_mean_avg);
     fprintf(file, "Average of medians: %.2f ns\n", stats->cross_median_avg);
     fprintf(file, "Average of 95th percentiles: %.2f ns\n", stats->cross_95p_avg);
+    fprintf(file, "Average of minimums: %.2f ns\n", stats->cross_min_avg);
+    fprintf(file, "Average of maximums: %.2f ns\n", stats->cross_max_avg);
+    fprintf(file, "Average success rate: %.2f%%\n", stats->avg_success_rate);
 
     fprintf(file, "\n--- Cross-Repetition Range ---\n");
     fprintf(file, "Absolute minimum RTT: %lu ns\n", stats->cross_min_rtt);
@@ -602,15 +617,6 @@ static inline void write_cross_repetition_stats_file(FILE *file, const cross_rep
     fprintf(file, "\n--- Consistency Metrics ---\n");
     fprintf(file, "Std deviation of means: %.2f ns\n", stats->cross_mean_std);
     fprintf(file, "Consistency score (CV): %.4f\n", stats->consistency_score);
-    if (stats->consistency_score < 0.1) {
-        fprintf(file, "Performance consistency: EXCELLENT (< 10%% variation)\n");
-    } else if (stats->consistency_score < 0.2) {
-        fprintf(file, "Performance consistency: GOOD (10-20%% variation)\n");
-    } else if (stats->consistency_score < 0.3) {
-        fprintf(file, "Performance consistency: MODERATE (20-30%% variation)\n");
-    } else {
-        fprintf(file, "Performance consistency: POOR (> 30%% variation)\n");
-    }
 
     if (baseline_rtt > 0) {
         fprintf(file, "\n--- Baseline Adjusted Results ---\n");
