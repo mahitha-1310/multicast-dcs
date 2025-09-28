@@ -210,8 +210,8 @@ int main(int argc, char *argv[])
         // Add delay between repetitions
         if (config.repetitions > 1 && rep < config.repetitions - 1)
         {
-          printf("  Waiting 1 second before next repetition...\n");
-          sleep(1);
+          printf("  Waiting %d second(s) before next repetition...\n", config.inter_rep_delay);
+          sleep(config.inter_rep_delay);
         }
       }
 
@@ -242,8 +242,8 @@ int main(int argc, char *argv[])
 
       if (test_idx < list_count - 1)
       {
-        printf("Waiting 2 seconds before next test size...\n\n");
-        sleep(INTER_TEST_DELAY);
+        printf("Waiting %d second(s) before next test size...\n\n", config.inter_test_delay);
+        sleep(config.inter_test_delay);
       }
     }
 
@@ -281,8 +281,8 @@ int main(int argc, char *argv[])
 
         if (rep < config.repetitions - 1)
         {
-          printf("Waiting 1 second before next repetition...\n\n");
-          sleep(1);
+          printf("Waiting %d second(s) before next repetition...\n\n", config.inter_rep_delay);
+          sleep(config.inter_rep_delay);
         }
       }
     }
@@ -378,8 +378,8 @@ int main(int argc, char *argv[])
 
         if (config.repetitions > 1 && rep < config.repetitions - 1)
         {
-          printf("  Waiting 1 second before next repetition...\n");
-          sleep(1);
+          printf("  Waiting %d second(s) before next repetition...\n", config.inter_rep_delay);
+          sleep(config.inter_rep_delay);
         }
       }
 
@@ -408,8 +408,8 @@ int main(int argc, char *argv[])
 
       if (i < TEST_SUITE_COUNT - 1)
       {
-        printf("Waiting 2 seconds before next test...\n\n");
-        sleep(INTER_TEST_DELAY);
+        printf("Waiting %d second(s) before next test...\n\n", config.inter_test_delay);
+        sleep(config.inter_test_delay);
       }
     }
 
