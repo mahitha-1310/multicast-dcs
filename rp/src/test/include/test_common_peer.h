@@ -29,9 +29,11 @@ typedef struct
     uint64_t baseline_rtt;
     int no_file_output;
     const char *rp_addr;
-    const char *joins_list;  
-    int repetitions;         
-    int use_list_mode;       
+    const char *joins_list;
+    int repetitions;
+    int use_list_mode;
+    int inter_test_delay;
+    int inter_rep_delay;
 } test_config_t;
 
 typedef struct
@@ -118,6 +120,8 @@ static inline void print_usage_base(const char *program_name)
     printf("  --test-type TYPE       Test type: XDP, TC, or US (default: US)\n");
     printf("  --delay MS             Delay in milliseconds between requests (default: 0)\n");
     printf("  --baseline-rtt NS      Baseline RTT in nanoseconds to subtract (default: 0)\n");
+    printf("  --inter-test-delay S   Delay in seconds between test sizes (default: 2)\n");
+    printf("  --inter-rep-delay S    Delay in seconds between repetitions (default: 1)\n");
     printf("  --no-file             Disable file output (for isolated testing)\n");
     printf("  --help                Show this help message\n");
     printf("\nExamples:\n");
@@ -141,6 +145,8 @@ static inline int parse_args_common(int argc, char *argv[], test_config_t *confi
     config->joins_list = NULL;
     config->repetitions = 1;
     config->use_list_mode = 0;
+    config->inter_test_delay = INTER_TEST_DELAY;
+    config->inter_rep_delay = 1;
 
     static struct option long_options[] = {
         {"config", required_argument, 0, 'c'},
@@ -150,6 +156,8 @@ static inline int parse_args_common(int argc, char *argv[], test_config_t *confi
         {"test-type", required_argument, 0, 't'},
         {"delay", required_argument, 0, 'd'},
         {"baseline-rtt", required_argument, 0, 'b'},
+        {"inter-test-delay", required_argument, 0, 'T'},
+        {"inter-rep-delay", required_argument, 0, 'R'},
         {"no-file", no_argument, 0, 'f'},
         {"help", no_argument, 0, 'h'},
         {0, 0, 0, 0}};
@@ -157,7 +165,7 @@ static inline int parse_args_common(int argc, char *argv[], test_config_t *confi
     int opt;
     int option_index = 0;
 
-    while ((opt = getopt_long(argc, argv, "c:n:l:r:t:d:b:fh", long_options, &option_index)) != -1)
+    while ((opt = getopt_long(argc, argv, "c:n:l:r:t:d:b:T:R:fh", long_options, &option_index)) != -1)
     {
         switch (opt)
         {
@@ -205,6 +213,22 @@ static inline int parse_args_common(int argc, char *argv[], test_config_t *confi
             if (config->baseline_rtt == 0 && strcmp(optarg, "0") != 0)
             {
                 fprintf(stderr, "Error: baseline-rtt must be a valid number\n");
+                return -1;
+            }
+            break;
+        case 'T':
+            config->inter_test_delay = atoi(optarg);
+            if (config->inter_test_delay < 0)
+            {
+                fprintf(stderr, "Error: inter-test-delay must be non-negative\n");
+                return -1;
+            }
+            break;
+        case 'R':
+            config->inter_rep_delay = atoi(optarg);
+            if (config->inter_rep_delay < 0)
+            {
+                fprintf(stderr, "Error: inter-rep-delay must be non-negative\n");
                 return -1;
             }
             break;
