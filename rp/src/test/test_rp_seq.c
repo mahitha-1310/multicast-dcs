@@ -14,8 +14,7 @@ int send_mcds_test_response(int sockfd, const struct sockaddr_in6 *dest_addr,
 {
     mcds_test packet = {
         .state = response,
-        .sequence = sequence,
-        .timestamp = timestamp};
+        .sequence = sequence};
 
     return sendto(sockfd, &packet, sizeof(packet), 0,
                   (const struct sockaddr *)dest_addr, sizeof(*dest_addr));

@@ -107,7 +107,6 @@ int rp_router(struct __sk_buff *skb)
     mcds_test *response = (mcds_test *)payload;
     response->state = JOIN_ACK;
     response->sequence = msg.sequence;
-    response->timestamp = ts;
   }
 
   return bpf_redirect(skb->ifindex, 0);
