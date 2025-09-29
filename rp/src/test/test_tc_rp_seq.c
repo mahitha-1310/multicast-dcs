@@ -103,9 +103,9 @@ int rp_router(struct __sk_buff *skb)
   __u64 *existing_ts = bpf_map_lookup_elem(&peer_list, &key);
   (void)existing_ts; // Suppress unused variable warning
 
-  // EXPENSIVE OP 2: Always update/replace peer with temporary timestamp
-  __u64 temp_ts = bpf_ktime_get_ns();
-  int ret = bpf_map_update_elem(&peer_list, &key, &temp_ts, BPF_ANY);
+  __u64 ts = bpf_ktime_get_ns();
+  // EXPENSIVE OP 2: Always update/replace peer with new timestamp
+  int ret = bpf_map_update_elem(&peer_list, &key, &ts, BPF_ANY);
   if (ret < 0)
   {
     // Map full - this tests the full capacity code path under maximum stress
@@ -128,9 +128,6 @@ int rp_router(struct __sk_buff *skb)
     __u32 new_count = 1;
     bpf_map_update_elem(&iface_counter, &ifindex, &new_count, BPF_NOEXIST);
   }
-
-  // Get timestamp after all expensive operations
-  __u64 ts = bpf_ktime_get_ns();
 
   unsigned char temp_mac[ETH_ALEN];
   __builtin_memcpy(temp_mac, eth->h_dest, ETH_ALEN);
