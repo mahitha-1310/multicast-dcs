@@ -76,7 +76,11 @@ int main(int argc, char *argv[])
             MCDS_T response = process_worst_case_join_userspace(
                 peers, &peer_count, sizeof(peer_t), &src_addr, src_ip, MAX_ENTRIES);
 
-            uint64_t response_timestamp = (uint64_t)time(NULL) * 1000000000ULL;
+            // Get timestamp after expensive operations
+            struct timespec ts;
+            clock_gettime(CLOCK_MONOTONIC, &ts);
+            uint64_t response_timestamp = (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+
             send_mcds_test_response(config.sockfd, &src_addr, response,
                                     msg.sequence, response_timestamp);
         }

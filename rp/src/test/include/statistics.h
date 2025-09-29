@@ -50,6 +50,21 @@ typedef struct
     pthread_mutex_t stats_mutex; // Thread-safe updates
 } advanced_statistics_t;
 
+// Simple RP processing time statistics
+typedef struct
+{
+    uint64_t *rp_processing_samples;
+    size_t sample_count;
+    size_t sample_capacity;
+    uint64_t sum_rp_processing;
+    uint64_t min_rp_processing;
+    uint64_t max_rp_processing;
+    double mean_rp_processing;
+    double median_rp_processing;
+    int is_calculated;
+} rp_processing_stats_t;
+
+
 // Histogram structure for mode calculation
 typedef struct
 {
@@ -96,6 +111,74 @@ static inline int compare_uint64(const void *a, const void *b)
         return -1;
     if (ua > ub)
         return 1;
+    return 0;
+}
+
+// Basic RP processing statistics functions
+static inline int init_rp_processing_stats(rp_processing_stats_t *stats, size_t capacity) {
+    if (!stats) return -1;
+
+    memset(stats, 0, sizeof(rp_processing_stats_t));
+
+    stats->rp_processing_samples = malloc(capacity * sizeof(uint64_t));
+    if (!stats->rp_processing_samples) return -1;
+
+    stats->sample_capacity = capacity;
+    stats->min_rp_processing = UINT64_MAX;
+    stats->max_rp_processing = 0;
+
+    return 0;
+}
+
+static inline void cleanup_rp_processing_stats(rp_processing_stats_t *stats) {
+    if (!stats) return;
+
+    free(stats->rp_processing_samples);
+    memset(stats, 0, sizeof(rp_processing_stats_t));
+}
+
+static inline int add_rp_processing_sample(rp_processing_stats_t *stats, uint64_t rp_processing_time) {
+    if (!stats || stats->sample_count >= stats->sample_capacity) return -1;
+
+    stats->rp_processing_samples[stats->sample_count] = rp_processing_time;
+    stats->sample_count++;
+    stats->sum_rp_processing += rp_processing_time;
+
+    if (rp_processing_time < stats->min_rp_processing) {
+        stats->min_rp_processing = rp_processing_time;
+    }
+    if (rp_processing_time > stats->max_rp_processing) {
+        stats->max_rp_processing = rp_processing_time;
+    }
+
+    return 0;
+}
+
+static inline int calculate_rp_processing_stats(rp_processing_stats_t *stats) {
+    if (!stats || stats->sample_count == 0) return -1;
+
+    stats->mean_rp_processing = (double)stats->sum_rp_processing / stats->sample_count;
+
+    // Calculate median
+    if (stats->sample_count > 0) {
+        // Use temporary array for sorting to avoid modifying original
+        uint64_t *sorted_samples = malloc(stats->sample_count * sizeof(uint64_t));
+        if (sorted_samples) {
+            memcpy(sorted_samples, stats->rp_processing_samples, stats->sample_count * sizeof(uint64_t));
+            qsort(sorted_samples, stats->sample_count, sizeof(uint64_t), compare_uint64);
+
+            if (stats->sample_count % 2 == 0) {
+                size_t mid = stats->sample_count / 2;
+                stats->median_rp_processing = (double)(sorted_samples[mid-1] + sorted_samples[mid]) / 2.0;
+            } else {
+                stats->median_rp_processing = (double)sorted_samples[stats->sample_count / 2];
+            }
+
+            free(sorted_samples);
+        }
+    }
+
+    stats->is_calculated = 1;
     return 0;
 }
 
@@ -424,17 +507,24 @@ static inline void write_advanced_statistics_file(FILE *file, const advanced_sta
 
 // Cross-repetition aggregation structure
 typedef struct {
-    // Aggregated metrics across repetitions
+    // RTT aggregated metrics across repetitions
     double *mean_rtts;           // Mean RTT for each repetition
     double *median_rtts;         // Median RTT for each repetition
     double *percentile_95s;      // 95th percentile for each repetition
     uint64_t *min_rtts;          // Min RTT for each repetition
     uint64_t *max_rtts;          // Max RTT for each repetition
 
+    // RP processing time aggregated metrics across repetitions
+    double *mean_rp_processing;     // Mean RP processing time for each repetition
+    double *median_rp_processing;   // Median RP processing time for each repetition
+    double *percentile_95_rp_processing; // 95th percentile RP processing for each repetition
+    uint64_t *min_rp_processing;    // Min RP processing for each repetition
+    uint64_t *max_rp_processing;    // Max RP processing for each repetition
+
     size_t repetition_count;     // Number of repetitions
     size_t sample_capacity;      // Allocated capacity
 
-    // Cross-repetition summary statistics
+    // Cross-repetition RTT summary statistics
     double cross_mean_avg;       // Average of means across repetitions
     double cross_mean_std;       // Std deviation of means across repetitions
     double cross_median_avg;     // Average of medians across repetitions
@@ -444,12 +534,23 @@ typedef struct {
     double cross_min_avg;        // Average of minimum RTTs across repetitions
     double cross_max_avg;        // Average of maximum RTTs across repetitions
 
+    // Cross-repetition RP processing summary statistics
+    double cross_rp_processing_mean_avg;  // Average of RP processing means
+    double cross_rp_processing_mean_std;  // Std deviation of RP processing means
+    double cross_rp_processing_median_avg; // Average of RP processing medians
+    uint64_t cross_rp_processing_min;     // Minimum RP processing across all reps
+    uint64_t cross_rp_processing_max;     // Maximum RP processing across all reps
+    double cross_rp_processing_95p_avg;   // Average of RP processing 95th percentiles
+    double cross_rp_processing_min_avg;   // Average of minimum RP processing times
+    double cross_rp_processing_max_avg;   // Average of maximum RP processing times
+
     // Success rate metrics
     double *success_rates;       // Success rate for each repetition
     double avg_success_rate;     // Average success rate across repetitions
 
     // Consistency metrics
-    double consistency_score;    // Lower = more consistent (CV of means)
+    double consistency_score;    // Lower = more consistent (CV of RTT means)
+    double rp_processing_consistency_score; // Consistency of RP processing times
     uint32_t successful_reps;    // Number of successful repetitions
 } cross_repetition_stats_t;
 
@@ -458,21 +559,38 @@ static inline int init_cross_repetition_stats(cross_repetition_stats_t *stats, s
 
     memset(stats, 0, sizeof(cross_repetition_stats_t));
 
+    // Allocate RTT arrays
     stats->mean_rtts = malloc(max_repetitions * sizeof(double));
     stats->median_rtts = malloc(max_repetitions * sizeof(double));
     stats->percentile_95s = malloc(max_repetitions * sizeof(double));
     stats->min_rtts = malloc(max_repetitions * sizeof(uint64_t));
     stats->max_rtts = malloc(max_repetitions * sizeof(uint64_t));
+
+    // Allocate RP processing arrays
+    stats->mean_rp_processing = malloc(max_repetitions * sizeof(double));
+    stats->median_rp_processing = malloc(max_repetitions * sizeof(double));
+    stats->percentile_95_rp_processing = malloc(max_repetitions * sizeof(double));
+    stats->min_rp_processing = malloc(max_repetitions * sizeof(uint64_t));
+    stats->max_rp_processing = malloc(max_repetitions * sizeof(uint64_t));
+
     stats->success_rates = malloc(max_repetitions * sizeof(double));
 
     if (!stats->mean_rtts || !stats->median_rtts || !stats->percentile_95s ||
-        !stats->min_rtts || !stats->max_rtts || !stats->success_rates) {
+        !stats->min_rtts || !stats->max_rtts || !stats->success_rates ||
+        !stats->mean_rp_processing || !stats->median_rp_processing ||
+        !stats->percentile_95_rp_processing || !stats->min_rp_processing ||
+        !stats->max_rp_processing) {
         // Cleanup on failure
         free(stats->mean_rtts);
         free(stats->median_rtts);
         free(stats->percentile_95s);
         free(stats->min_rtts);
         free(stats->max_rtts);
+        free(stats->mean_rp_processing);
+        free(stats->median_rp_processing);
+        free(stats->percentile_95_rp_processing);
+        free(stats->min_rp_processing);
+        free(stats->max_rp_processing);
         free(stats->success_rates);
         return -1;
     }
@@ -480,6 +598,8 @@ static inline int init_cross_repetition_stats(cross_repetition_stats_t *stats, s
     stats->sample_capacity = max_repetitions;
     stats->cross_min_rtt = UINT64_MAX;
     stats->cross_max_rtt = 0;
+    stats->cross_rp_processing_min = UINT64_MAX;
+    stats->cross_rp_processing_max = 0;
 
     return 0;
 }
@@ -487,22 +607,32 @@ static inline int init_cross_repetition_stats(cross_repetition_stats_t *stats, s
 static inline void cleanup_cross_repetition_stats(cross_repetition_stats_t *stats) {
     if (!stats) return;
 
+    // Free RTT arrays
     free(stats->mean_rtts);
     free(stats->median_rtts);
     free(stats->percentile_95s);
     free(stats->min_rtts);
     free(stats->max_rtts);
+
+    // Free RP processing arrays
+    free(stats->mean_rp_processing);
+    free(stats->median_rp_processing);
+    free(stats->percentile_95_rp_processing);
+    free(stats->min_rp_processing);
+    free(stats->max_rp_processing);
+
     free(stats->success_rates);
 
     memset(stats, 0, sizeof(cross_repetition_stats_t));
 }
 
-static inline int add_repetition_result(cross_repetition_stats_t *cross_stats, const advanced_statistics_t *rep_stats, double success_rate) {
+static inline int add_repetition_result(cross_repetition_stats_t *cross_stats, const advanced_statistics_t *rep_stats, double success_rate, const rp_processing_stats_t *rp_stats) {
     if (!cross_stats || !rep_stats || !rep_stats->is_calculated) return -1;
     if (cross_stats->repetition_count >= cross_stats->sample_capacity) return -1;
 
     size_t idx = cross_stats->repetition_count;
 
+    // Store RTT data
     cross_stats->mean_rtts[idx] = rep_stats->mean_rtt;
     cross_stats->median_rtts[idx] = (double)rep_stats->median_rtt;
     cross_stats->percentile_95s[idx] = (double)rep_stats->percentile_95;
@@ -510,7 +640,31 @@ static inline int add_repetition_result(cross_repetition_stats_t *cross_stats, c
     cross_stats->max_rtts[idx] = rep_stats->max_rtt;
     cross_stats->success_rates[idx] = success_rate;
 
-    // Update cross-repetition min/max
+    // Store RP processing data (if available)
+    if (rp_stats && rp_stats->is_calculated) {
+        cross_stats->mean_rp_processing[idx] = rp_stats->mean_rp_processing;
+        cross_stats->median_rp_processing[idx] = rp_stats->median_rp_processing;
+        cross_stats->percentile_95_rp_processing[idx] = 0.0; // No percentile calc yet
+        cross_stats->min_rp_processing[idx] = rp_stats->min_rp_processing;
+        cross_stats->max_rp_processing[idx] = rp_stats->max_rp_processing;
+
+        // Update cross-repetition RP processing min/max
+        if (rp_stats->min_rp_processing < cross_stats->cross_rp_processing_min) {
+            cross_stats->cross_rp_processing_min = rp_stats->min_rp_processing;
+        }
+        if (rp_stats->max_rp_processing > cross_stats->cross_rp_processing_max) {
+            cross_stats->cross_rp_processing_max = rp_stats->max_rp_processing;
+        }
+    } else {
+        // No RP processing data available
+        cross_stats->mean_rp_processing[idx] = 0.0;
+        cross_stats->median_rp_processing[idx] = 0.0;
+        cross_stats->percentile_95_rp_processing[idx] = 0.0;
+        cross_stats->min_rp_processing[idx] = 0;
+        cross_stats->max_rp_processing[idx] = 0;
+    }
+
+    // Update cross-repetition RTT min/max
     if (rep_stats->min_rtt < cross_stats->cross_min_rtt) {
         cross_stats->cross_min_rtt = rep_stats->min_rtt;
     }
@@ -529,9 +683,14 @@ static inline int calculate_cross_repetition_stats(cross_repetition_stats_t *sta
 
     size_t count = stats->repetition_count;
 
-    // Calculate averages
+    // Calculate RTT averages
     double sum_means = 0.0, sum_medians = 0.0, sum_95p = 0.0;
     double sum_mins = 0.0, sum_maxs = 0.0, sum_success = 0.0;
+
+    // Calculate RP processing averages
+    double sum_rp_means = 0.0, sum_rp_medians = 0.0;
+    double sum_rp_mins = 0.0, sum_rp_maxs = 0.0;
+    size_t rp_processing_count = 0;
 
     for (size_t i = 0; i < count; i++) {
         sum_means += stats->mean_rtts[i];
@@ -540,8 +699,18 @@ static inline int calculate_cross_repetition_stats(cross_repetition_stats_t *sta
         sum_mins += (double)stats->min_rtts[i];
         sum_maxs += (double)stats->max_rtts[i];
         sum_success += stats->success_rates[i];
+
+        // Add RP processing data if available
+        if (stats->mean_rp_processing[i] > 0.0) {
+            sum_rp_means += stats->mean_rp_processing[i];
+            sum_rp_medians += stats->median_rp_processing[i];
+            sum_rp_mins += (double)stats->min_rp_processing[i];
+            sum_rp_maxs += (double)stats->max_rp_processing[i];
+            rp_processing_count++;
+        }
     }
 
+    // RTT statistics
     stats->cross_mean_avg = sum_means / count;
     stats->cross_median_avg = sum_medians / count;
     stats->cross_95p_avg = sum_95p / count;
@@ -549,7 +718,16 @@ static inline int calculate_cross_repetition_stats(cross_repetition_stats_t *sta
     stats->cross_max_avg = sum_maxs / count;
     stats->avg_success_rate = sum_success / count;
 
-    // Calculate standard deviation of means (consistency)
+    // RP processing statistics
+    if (rp_processing_count > 0) {
+        stats->cross_rp_processing_mean_avg = sum_rp_means / rp_processing_count;
+        stats->cross_rp_processing_median_avg = sum_rp_medians / rp_processing_count;
+        stats->cross_rp_processing_min_avg = sum_rp_mins / rp_processing_count;
+        stats->cross_rp_processing_max_avg = sum_rp_maxs / rp_processing_count;
+        stats->cross_rp_processing_95p_avg = 0.0; // Not calculated yet
+    }
+
+    // Calculate standard deviation of RTT means (consistency)
     double sum_squared_diffs = 0.0;
     for (size_t i = 0; i < count; i++) {
         double diff = stats->mean_rtts[i] - stats->cross_mean_avg;
@@ -557,9 +735,23 @@ static inline int calculate_cross_repetition_stats(cross_repetition_stats_t *sta
     }
     stats->cross_mean_std = sqrt(sum_squared_diffs / (count > 1 ? count - 1 : 1));
 
-    // Consistency score (coefficient of variation)
+    // Calculate standard deviation of RP processing means
+    if (rp_processing_count > 1) {
+        double sum_rp_squared_diffs = 0.0;
+        for (size_t i = 0; i < count; i++) {
+            if (stats->mean_rp_processing[i] > 0.0) {
+                double diff = stats->mean_rp_processing[i] - stats->cross_rp_processing_mean_avg;
+                sum_rp_squared_diffs += diff * diff;
+            }
+        }
+        stats->cross_rp_processing_mean_std = sqrt(sum_rp_squared_diffs / (rp_processing_count - 1));
+    }
+
+    // Consistency scores (coefficient of variation)
     stats->consistency_score = stats->cross_mean_avg > 0 ?
         stats->cross_mean_std / stats->cross_mean_avg : 0.0;
+    stats->rp_processing_consistency_score = stats->cross_rp_processing_mean_avg > 0 ?
+        stats->cross_rp_processing_mean_std / stats->cross_rp_processing_mean_avg : 0.0;
 
     return 0;
 }
@@ -573,7 +765,7 @@ static inline void print_cross_repetition_stats(const cross_repetition_stats_t *
     printf("\n=== Aggregated Results Across %zu Repetitions (%s) ===\n", stats->repetition_count, test_desc);
     printf("Successful repetitions: %u/%zu\n", stats->successful_reps, stats->repetition_count);
 
-    printf("\n--- Cross-Repetition Averages ---\n");
+    printf("\n--- Cross-Repetition RTT Averages ---\n");
     printf("Average of means: %.2f ns\n", stats->cross_mean_avg);
     printf("Average of medians: %.2f ns\n", stats->cross_median_avg);
     printf("Average of 95th percentiles: %.2f ns\n", stats->cross_95p_avg);
@@ -581,13 +773,34 @@ static inline void print_cross_repetition_stats(const cross_repetition_stats_t *
     printf("Average of maximums: %.2f ns\n", stats->cross_max_avg);
     printf("Average success rate: %.2f%%\n", stats->avg_success_rate);
 
+    if (stats->cross_rp_processing_mean_avg > 0.0) {
+        printf("\n--- Cross-Repetition RP Processing Averages ---\n");
+        printf("Average of RP processing means: %.2f ns\n", stats->cross_rp_processing_mean_avg);
+        printf("Average of RP processing medians: %.2f ns\n", stats->cross_rp_processing_median_avg);
+        printf("Average of RP processing minimums: %.2f ns\n", stats->cross_rp_processing_min_avg);
+        printf("Average of RP processing maximums: %.2f ns\n", stats->cross_rp_processing_max_avg);
+
+        double avg_network_overhead = stats->cross_mean_avg - stats->cross_rp_processing_mean_avg;
+        double rp_processing_percentage = (stats->cross_rp_processing_mean_avg / stats->cross_mean_avg) * 100.0;
+        printf("Average network overhead: %.2f ns\n", avg_network_overhead);
+        printf("RP processing percentage: %.2f%%\n", rp_processing_percentage);
+    }
+
     printf("\n--- Cross-Repetition Range ---\n");
     printf("Absolute minimum RTT: %lu ns\n", stats->cross_min_rtt);
     printf("Absolute maximum RTT: %lu ns\n", stats->cross_max_rtt);
+    if (stats->cross_rp_processing_min < UINT64_MAX) {
+        printf("Absolute minimum RP processing: %lu ns\n", stats->cross_rp_processing_min);
+        printf("Absolute maximum RP processing: %lu ns\n", stats->cross_rp_processing_max);
+    }
 
     printf("\n--- Consistency Metrics ---\n");
-    printf("Std deviation of means: %.2f ns\n", stats->cross_mean_std);
-    printf("Consistency score (CV): %.4f\n", stats->consistency_score);
+    printf("Std deviation of RTT means: %.2f ns\n", stats->cross_mean_std);
+    printf("RTT consistency score (CV): %.4f\n", stats->consistency_score);
+    if (stats->rp_processing_consistency_score > 0.0) {
+        printf("Std deviation of RP processing means: %.2f ns\n", stats->cross_rp_processing_mean_std);
+        printf("RP processing consistency score (CV): %.4f\n", stats->rp_processing_consistency_score);
+    }
 
     if (baseline_rtt > 0) {
         printf("\n--- Baseline Adjusted Results ---\n");
@@ -602,7 +815,7 @@ static inline void write_cross_repetition_stats_file(FILE *file, const cross_rep
     fprintf(file, "\n=== Aggregated Results Across %zu Repetitions (%s) ===\n", stats->repetition_count, test_desc);
     fprintf(file, "Successful repetitions: %u/%zu\n", stats->successful_reps, stats->repetition_count);
 
-    fprintf(file, "\n--- Cross-Repetition Averages ---\n");
+    fprintf(file, "\n--- Cross-Repetition RTT Averages ---\n");
     fprintf(file, "Average of means: %.2f ns\n", stats->cross_mean_avg);
     fprintf(file, "Average of medians: %.2f ns\n", stats->cross_median_avg);
     fprintf(file, "Average of 95th percentiles: %.2f ns\n", stats->cross_95p_avg);
@@ -610,13 +823,34 @@ static inline void write_cross_repetition_stats_file(FILE *file, const cross_rep
     fprintf(file, "Average of maximums: %.2f ns\n", stats->cross_max_avg);
     fprintf(file, "Average success rate: %.2f%%\n", stats->avg_success_rate);
 
+    if (stats->cross_rp_processing_mean_avg > 0.0) {
+        fprintf(file, "\n--- Cross-Repetition RP Processing Averages ---\n");
+        fprintf(file, "Average of RP processing means: %.2f ns\n", stats->cross_rp_processing_mean_avg);
+        fprintf(file, "Average of RP processing medians: %.2f ns\n", stats->cross_rp_processing_median_avg);
+        fprintf(file, "Average of RP processing minimums: %.2f ns\n", stats->cross_rp_processing_min_avg);
+        fprintf(file, "Average of RP processing maximums: %.2f ns\n", stats->cross_rp_processing_max_avg);
+
+        double avg_network_overhead = stats->cross_mean_avg - stats->cross_rp_processing_mean_avg;
+        double rp_processing_percentage = (stats->cross_rp_processing_mean_avg / stats->cross_mean_avg) * 100.0;
+        fprintf(file, "Average network overhead: %.2f ns\n", avg_network_overhead);
+        fprintf(file, "RP processing percentage: %.2f%%\n", rp_processing_percentage);
+    }
+
     fprintf(file, "\n--- Cross-Repetition Range ---\n");
     fprintf(file, "Absolute minimum RTT: %lu ns\n", stats->cross_min_rtt);
     fprintf(file, "Absolute maximum RTT: %lu ns\n", stats->cross_max_rtt);
+    if (stats->cross_rp_processing_min < UINT64_MAX) {
+        fprintf(file, "Absolute minimum RP processing: %lu ns\n", stats->cross_rp_processing_min);
+        fprintf(file, "Absolute maximum RP processing: %lu ns\n", stats->cross_rp_processing_max);
+    }
 
     fprintf(file, "\n--- Consistency Metrics ---\n");
-    fprintf(file, "Std deviation of means: %.2f ns\n", stats->cross_mean_std);
-    fprintf(file, "Consistency score (CV): %.4f\n", stats->consistency_score);
+    fprintf(file, "Std deviation of RTT means: %.2f ns\n", stats->cross_mean_std);
+    fprintf(file, "RTT consistency score (CV): %.4f\n", stats->consistency_score);
+    if (stats->rp_processing_consistency_score > 0.0) {
+        fprintf(file, "Std deviation of RP processing means: %.2f ns\n", stats->cross_rp_processing_mean_std);
+        fprintf(file, "RP processing consistency score (CV): %.4f\n", stats->rp_processing_consistency_score);
+    }
 
     if (baseline_rtt > 0) {
         fprintf(file, "\n--- Baseline Adjusted Results ---\n");

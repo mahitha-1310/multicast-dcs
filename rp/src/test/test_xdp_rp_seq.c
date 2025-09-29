@@ -75,7 +75,6 @@ int rp_router(struct xdp_md *ctx)
   struct ethhdr *eth = data;
   struct ipv6hdr *ip6h;
   mcds_test msg = {};
-  __u64 ts = bpf_ktime_get_ns();
   ip_ifindex_t lookup_key = {};
 
   if ((void *)(eth + 1) > data_end)
@@ -111,7 +110,8 @@ int rp_router(struct xdp_md *ctx)
     (void)existing_ts; // Suppress unused variable warning - we do lookup for worst-case testing
 
     // EXPENSIVE OP 2: Always update/add peer (no early exit for duplicates)
-    int ret = bpf_map_update_elem(&peer_list, &lookup_key, &ts, BPF_ANY);
+    __u64 temp_ts = bpf_ktime_get_ns();
+    int ret = bpf_map_update_elem(&peer_list, &lookup_key, &temp_ts, BPF_ANY);
     if (ret < 0)
     {
       // Map full - this tests the full capacity code path under maximum stress
@@ -134,6 +134,9 @@ int rp_router(struct xdp_md *ctx)
       __u32 new_count = 1;
       bpf_map_update_elem(&iface_counter, &ifindex, &new_count, BPF_NOEXIST);
     }
+
+    // Get timestamp after all expensive operations
+    __u64 ts = bpf_ktime_get_ns();
 
   unsigned char temp_mac[ETH_ALEN];
   __builtin_memcpy(temp_mac, eth->h_dest, ETH_ALEN);
