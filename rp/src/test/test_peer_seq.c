@@ -30,7 +30,6 @@ typedef struct
   int replied;
   uint32_t seq_num;
   uint64_t timestamp;
-  uint64_t rp_processing_time;
 } join_test_seq_t;
 
 typedef struct
@@ -59,10 +58,9 @@ typedef struct
   sequence_stats *stats;
   pthread_mutex_t *stats_mutex;
   advanced_statistics_t *advanced_stats;
-  rp_processing_stats_t *rp_processing_stats;
 } recv_thread_seq_data_t;
 
-int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int no_file_output, advanced_statistics_t *out_stats, double *out_success_rate, rp_processing_stats_t *out_rp_stats);
+int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int no_file_output, advanced_statistics_t *out_stats, double *out_success_rate);
 void *send_thread_seq(void *arg);
 void *recv_thread_seq(void *arg);
 
@@ -150,20 +148,17 @@ int main(int argc, char *argv[])
       {
         fprintf(stderr, "Memory allocation failed\n");
         free(joins_array);
-        if (results_file)
-          fclose(results_file);
+        if (results_file) fclose(results_file);
         return EXIT_FAILURE;
       }
 
       // Initialize cross-repetition statistics
       cross_repetition_stats_t cross_stats;
-      if (init_cross_repetition_stats(&cross_stats, config.repetitions) != 0)
-      {
+      if (init_cross_repetition_stats(&cross_stats, config.repetitions) != 0) {
         fprintf(stderr, "Failed to initialize cross-repetition statistics\n");
         free(rep_results);
         free(joins_array);
-        if (results_file)
-          fclose(results_file);
+        if (results_file) fclose(results_file);
         return EXIT_FAILURE;
       }
 
@@ -176,18 +171,8 @@ int main(int argc, char *argv[])
 
         // Initialize stats structure for this repetition
         advanced_statistics_t rep_stats;
-        if (init_advanced_statistics(&rep_stats, num_joins) != 0)
-        {
+        if (init_advanced_statistics(&rep_stats, num_joins) != 0) {
           fprintf(stderr, "Failed to initialize repetition statistics\n");
-          continue;
-        }
-
-        // Initialize RP processing stats for this repetition
-        rp_processing_stats_t rep_rp_stats;
-        if (init_rp_processing_stats(&rep_rp_stats, num_joins) != 0)
-        {
-          fprintf(stderr, "Failed to initialize RP processing statistics for repetition\n");
-          cleanup_advanced_statistics(&rep_stats);
           continue;
         }
 
@@ -196,32 +181,26 @@ int main(int argc, char *argv[])
 
         double success_rate;
         int result = run_test_seq(num_joins, config.rp_addr, temp_file,
-                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats, &success_rate, &rep_rp_stats); // Suppress individual results
+                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats, &success_rate); // Suppress individual results
 
         if (result != EXIT_SUCCESS)
         {
           fprintf(stderr, "Test failed on repetition %d with %d JOIN messages\n", rep + 1, num_joins);
           cleanup_advanced_statistics(&rep_stats);
-          cleanup_rp_processing_stats(&rep_rp_stats);
           cleanup_cross_repetition_stats(&cross_stats);
           free(rep_results);
           free(joins_array);
-          if (results_file)
-            fclose(results_file);
-          if (temp_file)
-            fclose(temp_file);
+          if (results_file) fclose(results_file);
+          if (temp_file) fclose(temp_file);
           return result;
         }
 
         // Add this repetition's results to cross-repetition stats
-        if (rep_stats.is_calculated)
-        {
-          add_repetition_result(&cross_stats, &rep_stats, success_rate,
-                               rep_rp_stats.is_calculated ? &rep_rp_stats : NULL);
+        if (rep_stats.is_calculated) {
+          add_repetition_result(&cross_stats, &rep_stats, success_rate);
         }
 
         cleanup_advanced_statistics(&rep_stats);
-        cleanup_rp_processing_stats(&rep_rp_stats);
 
         if (temp_file)
         {
@@ -237,25 +216,20 @@ int main(int argc, char *argv[])
       }
 
       // Calculate and display aggregated results
-      if (calculate_cross_repetition_stats(&cross_stats) == 0)
-      {
+      if (calculate_cross_repetition_stats(&cross_stats) == 0) {
         char test_desc[64];
         snprintf(test_desc, sizeof(test_desc), "%d JOIN messages", num_joins);
 
         print_cross_repetition_stats(&cross_stats, test_desc, config.baseline_rtt);
 
-        if (results_file)
-        {
+        if (results_file) {
           fprintf(results_file, "--- Test with %d JOIN messages (%d repetitions) ---\n",
                   num_joins, config.repetitions);
           write_cross_repetition_stats_file(results_file, &cross_stats, test_desc, config.baseline_rtt);
         }
-      }
-      else
-      {
+      } else {
         printf("Failed to calculate cross-repetition statistics\n");
-        if (results_file)
-        {
+        if (results_file) {
           fprintf(results_file, "--- Test with %d JOIN messages (%d repetitions) ---\n",
                   num_joins, config.repetitions);
           fprintf(results_file, "Failed to calculate cross-repetition statistics\n");
@@ -297,12 +271,11 @@ int main(int argc, char *argv[])
         printf("=== Repetition %d/%d ===\n", rep + 1, config.repetitions);
 
         int result = run_test_seq(config.num_joins, config.rp_addr, output_file,
-                                  config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL, NULL, NULL); // Show console output for single tests
+                                  config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL, NULL); // Show console output for single tests
 
         if (result != EXIT_SUCCESS)
         {
-          if (output_file)
-            fclose(output_file);
+          if (output_file) fclose(output_file);
           return result;
         }
 
@@ -316,9 +289,8 @@ int main(int argc, char *argv[])
     else
     {
       int result = run_test_seq(config.num_joins, config.rp_addr, output_file,
-                                config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL, NULL, NULL); // Show console output for single tests
-      if (output_file)
-        fclose(output_file);
+                                config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL, NULL); // Show console output for single tests
+      if (output_file) fclose(output_file);
       return result;
     }
 
@@ -364,11 +336,9 @@ int main(int argc, char *argv[])
 
       // Initialize cross-repetition statistics for this test size
       cross_repetition_stats_t cross_stats;
-      if (init_cross_repetition_stats(&cross_stats, config.repetitions) != 0)
-      {
+      if (init_cross_repetition_stats(&cross_stats, config.repetitions) != 0) {
         fprintf(stderr, "Failed to initialize cross-repetition statistics\n");
-        if (results_file)
-          fclose(results_file);
+        if (results_file) fclose(results_file);
         return EXIT_FAILURE;
       }
 
@@ -382,44 +352,29 @@ int main(int argc, char *argv[])
 
         // Initialize stats structure for this repetition
         advanced_statistics_t rep_stats;
-        if (init_advanced_statistics(&rep_stats, TEST_SUITE_SIZES[i]) != 0)
-        {
+        if (init_advanced_statistics(&rep_stats, TEST_SUITE_SIZES[i]) != 0) {
           fprintf(stderr, "Failed to initialize repetition statistics\n");
-          continue;
-        }
-
-        // Initialize RP processing stats for this repetition
-        rp_processing_stats_t rep_rp_stats;
-        if (init_rp_processing_stats(&rep_rp_stats, TEST_SUITE_SIZES[i]) != 0)
-        {
-          fprintf(stderr, "Failed to initialize RP processing statistics for repetition\n");
-          cleanup_advanced_statistics(&rep_stats);
           continue;
         }
 
         double success_rate;
         int result = run_test_seq(TEST_SUITE_SIZES[i], config.rp_addr, NULL,
-                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats, &success_rate, &rep_rp_stats); // Suppress individual results, no temp file
+                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats, &success_rate); // Suppress individual results, no temp file
         if (result != EXIT_SUCCESS)
         {
           fprintf(stderr, "Test failed with %d JOIN messages\n", TEST_SUITE_SIZES[i]);
           cleanup_advanced_statistics(&rep_stats);
-          cleanup_rp_processing_stats(&rep_rp_stats);
           cleanup_cross_repetition_stats(&cross_stats);
-          if (results_file)
-            fclose(results_file);
+          if (results_file) fclose(results_file);
           return result;
         }
 
         // Add this repetition's results to cross-repetition stats
-        if (rep_stats.is_calculated)
-        {
-          add_repetition_result(&cross_stats, &rep_stats, success_rate,
-                               rep_rp_stats.is_calculated ? &rep_rp_stats : NULL);
+        if (rep_stats.is_calculated) {
+          add_repetition_result(&cross_stats, &rep_stats, success_rate);
         }
 
         cleanup_advanced_statistics(&rep_stats);
-        cleanup_rp_processing_stats(&rep_rp_stats);
 
         if (config.repetitions > 1 && rep < config.repetitions - 1)
         {
@@ -429,25 +384,20 @@ int main(int argc, char *argv[])
       }
 
       // Calculate and display aggregated results for this test size
-      if (calculate_cross_repetition_stats(&cross_stats) == 0)
-      {
+      if (calculate_cross_repetition_stats(&cross_stats) == 0) {
         char test_desc[64];
         snprintf(test_desc, sizeof(test_desc), "%d JOIN messages", TEST_SUITE_SIZES[i]);
 
         print_cross_repetition_stats(&cross_stats, test_desc, config.baseline_rtt);
 
-        if (results_file)
-        {
+        if (results_file) {
           fprintf(results_file, "--- Test with %d JOIN messages (%d repetitions) ---\n",
                   TEST_SUITE_SIZES[i], config.repetitions);
           write_cross_repetition_stats_file(results_file, &cross_stats, test_desc, config.baseline_rtt);
         }
-      }
-      else
-      {
+      } else {
         printf("Failed to calculate cross-repetition statistics for %d JOIN messages\n", TEST_SUITE_SIZES[i]);
-        if (results_file)
-        {
+        if (results_file) {
           fprintf(results_file, "--- Test with %d JOIN messages (%d repetitions) ---\n",
                   TEST_SUITE_SIZES[i], config.repetitions);
           fprintf(results_file, "Failed to calculate cross-repetition statistics\n");
@@ -475,7 +425,7 @@ int main(int argc, char *argv[])
   }
 }
 
-int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int suppress_console_output, advanced_statistics_t *out_stats, double *out_success_rate, rp_processing_stats_t *out_rp_stats)
+int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int suppress_console_output, advanced_statistics_t *out_stats, double *out_success_rate)
 {
   struct sockaddr_in6 dest_addr;
   int sockfd;
@@ -512,19 +462,8 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
 
   // Initialize advanced statistics
   advanced_statistics_t advanced_stats;
-  if (init_advanced_statistics(&advanced_stats, num_joins) != 0)
-  {
+  if (init_advanced_statistics(&advanced_stats, num_joins) != 0) {
     fprintf(stderr, "Failed to initialize advanced statistics\n");
-    close(sockfd);
-    return EXIT_FAILURE;
-  }
-
-  // Initialize RP processing statistics
-  rp_processing_stats_t rp_processing_stats;
-  if (init_rp_processing_stats(&rp_processing_stats, num_joins) != 0)
-  {
-    fprintf(stderr, "Failed to initialize RP processing statistics\n");
-    cleanup_advanced_statistics(&advanced_stats);
     close(sockfd);
     return EXIT_FAILURE;
   }
@@ -560,8 +499,7 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
       .send_complete = &send_complete,
       .stats = &stats,
       .stats_mutex = &stats_mutex,
-      .advanced_stats = &advanced_stats,
-      .rp_processing_stats = &rp_processing_stats};
+      .advanced_stats = &advanced_stats};
 
   pthread_t send_tid, recv_tid;
   pthread_create(&send_tid, NULL, send_thread_seq, &send_data);
@@ -574,33 +512,12 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
   double success_rate = (double)replies_received / num_joins * 100.0;
 
   // Output success rate if requested
-  if (out_success_rate)
-  {
+  if (out_success_rate) {
     *out_success_rate = success_rate;
   }
 
-  // Calculate RP processing time statistics
-  uint64_t total_rp_processing_time = 0;
-  uint64_t min_rp_processing = UINT64_MAX;
-  uint64_t max_rp_processing = 0;
-  int rp_processing_count = 0;
-
-  for (int i = 0; i < num_joins; i++)
-  {
-    if (tests[i].replied && tests[i].rp_processing_time > 0)
-    {
-      total_rp_processing_time += tests[i].rp_processing_time;
-      if (tests[i].rp_processing_time < min_rp_processing)
-        min_rp_processing = tests[i].rp_processing_time;
-      if (tests[i].rp_processing_time > max_rp_processing)
-        max_rp_processing = tests[i].rp_processing_time;
-      rp_processing_count++;
-    }
-  }
-
   // Only print console results if not suppressed
-  if (!suppress_console_output)
-  {
+  if (!suppress_console_output) {
     printf("\n=== Test Results (%s) ===\n", test_type);
     printf("Joins sent: %d\n", num_joins);
     printf("Replies received: %d\n", replies_received);
@@ -609,20 +526,9 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
     if (replies_received > 0)
     {
       uint64_t avg_response_time = total_response_time / replies_received;
-      printf("Average total RTT: %lu ns\n", avg_response_time);
-      printf("Min total RTT: %lu ns\n", min_time);
-      printf("Max total RTT: %lu ns\n", max_time);
-
-      if (rp_processing_count > 0)
-      {
-        uint64_t avg_rp_processing = total_rp_processing_time / rp_processing_count;
-        printf("Average RP processing time: %lu ns\n", avg_rp_processing);
-        printf("Min RP processing time: %lu ns\n", min_rp_processing);
-        printf("Max RP processing time: %lu ns\n", max_rp_processing);
-
-        uint64_t avg_network_overhead = avg_response_time - avg_rp_processing;
-        printf("Average network overhead: %lu ns\n", avg_network_overhead);
-      }
+      printf("Average response time: %lu ns\n", avg_response_time);
+      printf("Min response time: %lu ns\n", min_time);
+      printf("Max response time: %lu ns\n", max_time);
 
       apply_baseline_rtt_console(baseline_rtt, avg_response_time, min_time, max_time);
     }
@@ -639,37 +545,15 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
     if (replies_received > 0)
     {
       uint64_t avg_response_time = total_response_time / replies_received;
-      fprintf(results_file, "Mean total RTT: %lu ns\n", avg_response_time);
-      fprintf(results_file, "Min total RTT: %lu ns\n", min_time == UINT64_MAX ? 0 : min_time);
-      fprintf(results_file, "Max total RTT: %lu ns\n", max_time);
-
-      if (rp_processing_count > 0)
-      {
-        uint64_t avg_rp_processing = total_rp_processing_time / rp_processing_count;
-        fprintf(results_file, "Mean RP processing time: %lu ns\n", avg_rp_processing);
-        fprintf(results_file, "Min RP processing time: %lu ns\n", min_rp_processing);
-        fprintf(results_file, "Max RP processing time: %lu ns\n", max_rp_processing);
-
-        uint64_t avg_network_overhead = avg_response_time - avg_rp_processing;
-        fprintf(results_file, "Mean network overhead: %lu ns\n", avg_network_overhead);
-
-        double rp_processing_percentage = (double)avg_rp_processing / avg_response_time * 100.0;
-        fprintf(results_file, "RP processing percentage: %.2f%%\n", rp_processing_percentage);
-      }
+      fprintf(results_file, "Mean response time: %lu ns\n", avg_response_time);
+      fprintf(results_file, "Min response time: %lu ns\n", min_time == UINT64_MAX ? 0 : min_time);
+      fprintf(results_file, "Max response time: %lu ns\n", max_time);
 
       apply_baseline_rtt_file(results_file, baseline_rtt, avg_response_time, min_time, max_time);
 
       // Calculate and write advanced statistics
-      if (calculate_advanced_statistics(&advanced_stats) == 0)
-      {
+      if (calculate_advanced_statistics(&advanced_stats) == 0) {
         write_advanced_statistics_file(results_file, &advanced_stats, baseline_rtt);
-      }
-
-      // Calculate RP processing statistics
-      if (calculate_rp_processing_stats(&rp_processing_stats) == 0)
-      {
-        // RP processing stats calculated successfully
-        // Will be used for cross-repetition aggregation
       }
     }
 
@@ -677,11 +561,9 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
   }
 
   // Copy results if output stats requested
-  if (out_stats && advanced_stats.is_calculated)
-  {
+  if (out_stats && advanced_stats.is_calculated) {
     // Initialize the output stats structure first
-    if (init_advanced_statistics(out_stats, advanced_stats.sample_capacity) == 0)
-    {
+    if (init_advanced_statistics(out_stats, advanced_stats.sample_capacity) == 0) {
       // Copy basic metrics
       out_stats->sample_count = advanced_stats.sample_count;
       out_stats->sum_rtt = advanced_stats.sum_rtt;
@@ -707,40 +589,15 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
       out_stats->is_calculated = advanced_stats.is_calculated;
 
       // Copy sample data if available
-      if (advanced_stats.sample_count > 0 && advanced_stats.rtt_samples)
-      {
+      if (advanced_stats.sample_count > 0 && advanced_stats.rtt_samples) {
         memcpy(out_stats->rtt_samples, advanced_stats.rtt_samples,
                advanced_stats.sample_count * sizeof(uint64_t));
       }
     }
   }
 
-  // Copy RP processing results if requested
-  if (out_rp_stats && rp_processing_stats.is_calculated) {
-    // Initialize the output RP processing stats structure
-    if (init_rp_processing_stats(out_rp_stats, rp_processing_stats.sample_capacity) == 0) {
-      // Copy basic metrics
-      out_rp_stats->sample_count = rp_processing_stats.sample_count;
-      out_rp_stats->sum_rp_processing = rp_processing_stats.sum_rp_processing;
-      out_rp_stats->min_rp_processing = rp_processing_stats.min_rp_processing;
-      out_rp_stats->max_rp_processing = rp_processing_stats.max_rp_processing;
-
-      // Copy calculated metrics
-      out_rp_stats->mean_rp_processing = rp_processing_stats.mean_rp_processing;
-      out_rp_stats->median_rp_processing = rp_processing_stats.median_rp_processing;
-      out_rp_stats->is_calculated = rp_processing_stats.is_calculated;
-
-      // Copy sample data if available
-      if (rp_processing_stats.sample_count > 0 && rp_processing_stats.rp_processing_samples) {
-        memcpy(out_rp_stats->rp_processing_samples, rp_processing_stats.rp_processing_samples,
-               rp_processing_stats.sample_count * sizeof(uint64_t));
-      }
-    }
-  }
-
   // Always cleanup the local stats
   cleanup_advanced_statistics(&advanced_stats);
-  cleanup_rp_processing_stats(&rp_processing_stats);
 
   free(tests);
   close(sockfd);
@@ -831,29 +688,20 @@ void *recv_thread_seq(void *arg)
           struct timespec recv_time;
           clock_gettime(CLOCK_MONOTONIC, &recv_time);
 
-          // Calculate total RTT (client send time -> client receive time)
-          uint64_t total_rtt = timespec_diff_ns(&data->tests[index].send_time, &recv_time);
-
-          // Calculate RP processing time (client send timestamp -> RP processing timestamp)
-          uint64_t rp_processing_time = packet.timestamp - data->tests[index].timestamp;
-          data->tests[index].rp_processing_time = rp_processing_time;
+          uint64_t response_time = timespec_diff_ns(&data->tests[index].send_time, &recv_time);
 
           data->tests[index].replied = 1;
           (*data->replies_received)++;
-          *data->total_response_time += total_rtt;
+          *data->total_response_time += response_time;
 
-          if (total_rtt < *data->min_time)
-            *data->min_time = total_rtt;
-          if (total_rtt > *data->max_time)
-            *data->max_time = total_rtt;
+          if (response_time < *data->min_time)
+            *data->min_time = response_time;
+          if (response_time > *data->max_time)
+            *data->max_time = response_time;
 
-          // Add both metrics to advanced statistics
+          // Add to advanced statistics
           pthread_mutex_lock(data->stats_mutex);
-          add_rtt_sample(data->advanced_stats, total_rtt);
-          // Add RP processing sample for cross-repetition stats
-          if (rp_processing_time > 0) {
-            add_rp_processing_sample(data->rp_processing_stats, rp_processing_time);
-          }
+          add_rtt_sample(data->advanced_stats, response_time);
           pthread_mutex_unlock(data->stats_mutex);
         }
       }
