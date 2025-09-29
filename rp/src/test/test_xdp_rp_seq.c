@@ -149,7 +149,6 @@ int rp_router(struct xdp_md *ctx)
       mcds_test *response = (mcds_test *)payload;
       response->state = JOIN_ACK;
       response->sequence = msg.sequence;
-      response->timestamp = ts;
     }
 
     return bpf_redirect(ctx->ingress_ifindex, 0);
