@@ -44,33 +44,31 @@ int main(int argc, char *argv[])
 
   printf("Config parsed successfully\nMESH_ADDRESS: %s\nIP_PORT: %d\n", mesh_address, IP_PORT);
 
-  global_sockfd = create_ipv6_raw_socket(IP_PORT, 1);
+  global_sockfd = create_ipv6_raw_socket(IP_PORT);
   if (global_sockfd < 0)
   {
     return EXIT_FAILURE;
   }
 
-  // Configure keepalive thread arguments
-  keepalive_args_t keepalive_args = {
+  // Configure BPF keepalive thread arguments
+  keepalive_bpf_args_t keepalive_args = {
       .group_addr = mesh_address,
       .global_sockfd = &global_sockfd,
+      .counter_map_fd = &interface_counter_fd,
       .mutex = &rp_mutex,
-      .interface_counters = NULL, // No userspace interface counters in BPF mode
-      .iface_count = NULL,        // No userspace interface counters in BPF mode
-      .counter_struct_size = 0,   // No userspace interface counters in BPF mode
       .participant_name = "rp",
       .interval = KEEP_ALIVE_INTERVAL_MESH,
       .keep_alive = MESH_KEEP_ALIVE};
 
   pthread_t keepalive_tid;
-  if (pthread_create(&keepalive_tid, NULL, keepalive_thread, &keepalive_args) != 0)
+  if (pthread_create(&keepalive_tid, NULL, keepalive_bpf_thread, &keepalive_args) != 0)
   {
     fprintf(stderr, "Failed to create keep-alive thread\n");
     close(global_sockfd);
     return EXIT_FAILURE;
   }
 
-  printf("Keep-alive thread started to %s\n", mesh_address);
+  printf("BPF keep-alive thread started to %s\n", mesh_address);
 
   // Setup BPF garbage collection thread
   gc_bpf_config_t gc_config = {

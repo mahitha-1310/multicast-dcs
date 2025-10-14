@@ -33,128 +33,18 @@ DEFINE_INTERFACE_COUNTER_FUNCTIONS(peer, interface_counters, iface_count, peer_c
 static int global_sockfd = -1;
 static pthread_mutex_t peer_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-MCDS_T message_callback(mcds_i msg, struct sockaddr_in6 *src_addr, char *src_ip)
-{
-  struct in6_addr ip = src_addr->sin6_addr;
-  uint32_t ifindex = src_addr->sin6_scope_id;
-  time_t current_time = time(NULL);
+// RP mesh variables
+static struct sockaddr_in6 rpa_addr = {0};
+static uint32_t upstream_interface = 0;
+static int joined_mesh = 0;
 
-  switch (msg.state)
-  {
-  case JOIN:
-  {
-    int ret = add_peer_t(peers, &peer_count, &ip, ifindex, current_time);
-    if (ret < 0)
-    {
-      if (errno == E2BIG)
-      {
-        printf("Peer with address %s denied - peer list at capacity (%d entries)\n", src_ip, MAX_ENTRIES);
-      }
-      else
-      {
-        printf("Peer with address %s already exists - JOIN denied\n", src_ip);
-      }
-      return JOIN_DENIED;
-    }
-
-    increment_interface_counter_peer(ifindex);
-    uint32_t iface_count = get_interface_counter_peer(ifindex);
-
-    printf("Peer with address %s joined successfully on interface %d at %s",
-           src_ip, ifindex, ctime(&current_time));
-    printf("Interface %d now has %d peers (%d/%d total peers)\n",
-           ifindex, iface_count, peer_count, MAX_ENTRIES);
-
-    return JOIN_ACK;
-  }
-  case LEAVE:
-  {
-    int ret = remove_peer_t(peers, &peer_count, &ip, ifindex);
-    if (ret < 0)
-    {
-      printf("Peer with address %s failed to leave - not found in peer list\n", src_ip);
-      return LEAVE_FAIL;
-    }
-
-    decrement_interface_counter_peer(ifindex);
-    uint32_t iface_count = get_interface_counter_peer(ifindex);
-
-    printf("Peer with address %s left successfully from interface %d\n", src_ip, ifindex);
-    printf("Interface %d now has %d peers (%d/%d total peers)\n",
-           ifindex, iface_count, peer_count, MAX_ENTRIES);
-
-    return LEAVE_ACK;
-  }
-  case KEEP_ALIVE:
-  {
-    int peer_idx = find_peer_t(peers, peer_count, &ip, ifindex);
-    if (peer_idx >= 0)
-    {
-      printf("Peer with address %s sent keep-alive from correct interface %d\n", src_ip, ifindex);
-      return KEEP_ALIVE_ACK;
-    }
-    else
-    {
-      printf("Peer with address %s sent keep-alive but not found or wrong interface %d\n", src_ip, ifindex);
-      return ERROR;
-    }
-  }
-  case KEEP_ALIVE_ACK:
-  {
-    int peer_idx = find_peer_t(peers, peer_count, &ip, ifindex);
-    if (peer_idx >= 0)
-    {
-      // Update the timestamp for existing peer
-      peers[peer_idx].join_time = current_time;
-      printf("Peer with address %s keep-alive ACK processed - timestamp updated\n", src_ip);
-      return ERROR; // No response needed for ACK
-    }
-    else
-    {
-      printf("Peer with address %s sent keep-alive ACK but not found in peer list\n", src_ip);
-      return ERROR;
-    }
-  }
-  default:
-    return ERROR;
-  }
-}
-
-static int handle_data_plane_fanout(mcds_i *data_msg, struct sockaddr_in6 *src_addr, const char *src_ip, const char *multicast_addr)
-{
-  struct in6_addr sender_ip = src_addr->sin6_addr;
-  uint32_t sender_ifindex = src_addr->sin6_scope_id;
-
-  // Check if sender is authorized (in peer list)
-  int sender_idx = find_peer_t(peers, peer_count, &sender_ip, sender_ifindex);
-  if (sender_idx < 0)
-  {
-    printf("DATA_PLANE from %s but not found in peer list - dropping\n", src_ip);
-    return -1;
-  }
-
-  printf("DATA_PLANE from %s - fanout to multicast %s\n", src_ip, multicast_addr);
-
-  // Parse multicast destination address
-  struct sockaddr_in6 multicast_dest = {};
-  multicast_dest.sin6_family = AF_INET6;
-  if (inet_pton(AF_INET6, multicast_addr, &multicast_dest.sin6_addr) <= 0)
-  {
-    printf("Failed to parse multicast address: %s\n", multicast_addr);
-    return -1;
-  }
-
-  // Send data plane message to multicast address
-  if (send_data_plane_message(global_sockfd, &multicast_dest, data_msg->data,
-                              data_msg->data_length, multicast_addr, 1) < 0)
-  {
-    printf("Failed to fanout DATA_PLANE message to multicast %s\n", multicast_addr);
-    return -1;
-  }
-
-  printf("Successfully fanned out to multicast %s\n", multicast_addr);
-  return 0;
-}
+DEFINE_MESSAGE_CALLBACK(peer_t, peers, peer_count,
+                        JOIN, JOIN_ACK, JOIN_DENIED,
+                        LEAVE, LEAVE_ACK, LEAVE_FAIL,
+                        KEEP_ALIVE, KEEP_ALIVE_ACK,
+                        MAX_ENTRIES, "Peer",
+                        add_peer_t, remove_peer_t, find_peer_t,
+                        increment_interface_counter_peer, decrement_interface_counter_peer, get_interface_counter_peer)
 
 static void print_status()
 {
@@ -181,6 +71,8 @@ int main(int argc, char *argv[])
 
   const char *config_file = argv[1];
   const char *rp_group_addr = get_value_from_config(config_file, "RP_GROUP_ADDRESS");
+  const char *rpa_address = get_value_from_config(config_file, "RPA_ADDRESS");
+  const char *mesh_address = get_value_from_config(config_file, "MESH_ADDRESS");
 
   if (!rp_group_addr)
   {
@@ -188,9 +80,25 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
 
-  printf("Config parsed successfully\nRP_GROUP_ADDRESS: %s\nIP_PORT: %d\n", rp_group_addr, IP_PORT);
+  printf("Config parsed successfully\nRP_GROUP_ADDRESS: %s\n", rp_group_addr);
 
-  global_sockfd = create_ipv6_raw_socket(IP_PORT, 1);
+  if (rpa_address && mesh_address)
+  {
+    printf("RPA_ADDRESS: %s\nMESH_ADDRESS: %s\n", rpa_address, mesh_address);
+    if (parse_ipv6_address(rpa_address, &rpa_addr) < 0)
+    {
+      fprintf(stderr, "Failed to parse RPA_ADDRESS\n");
+      return EXIT_FAILURE;
+    }
+  }
+  else
+  {
+    printf("No RPA configured - operating in standalone mode\n");
+  }
+
+  printf("IP_PORT: %d\n", IP_PORT);
+
+  global_sockfd = create_ipv6_raw_socket(IP_PORT);
   if (global_sockfd < 0)
   {
     return EXIT_FAILURE;
@@ -242,6 +150,16 @@ int main(int argc, char *argv[])
   printf("Garbage collection thread started (interval: %d seconds, threshold: %d seconds)\n",
          GC_INTERVAL, GC_THRESHOLD_PEERS);
 
+  // Send MESH_JOIN to RPA if configured
+  if (rpa_address && mesh_address)
+  {
+    printf("Sending MESH_JOIN to RPA at %s...\n", rpa_address);
+    if (send_mcds_message(global_sockfd, &rpa_addr, MESH_JOIN, rpa_address, 1) < 0)
+    {
+      fprintf(stderr, "Failed to send MESH_JOIN to RPA\n");
+    }
+  }
+
   while (1)
   {
     struct sockaddr_in6 src_addr = {};
@@ -256,19 +174,86 @@ int main(int argc, char *argv[])
 
     pthread_mutex_lock(&peer_mutex);
 
-    if (msg->state == DATA_PLANE)
+    if (msg->state < 0 || msg->state > ERROR)
     {
-      // Handle DATA_PLANE message with fanout function
-      handle_data_plane_fanout(msg, &src_addr, src_ip, rp_group_addr);
+      // Data plane message
+      struct in6_addr ip = src_addr.sin6_addr;
+      uint32_t ifindex = src_addr.sin6_scope_id;
+      int peer_idx = find_peer_t(peers, peer_count, &ip, ifindex);
+
+      if (peer_idx >= 0)
+      {
+        // Data from authorized peer - fanout to local peers
+        fanout_data_plane_multiinterface(global_sockfd, msg, rp_group_addr,
+                                         interface_counters, &iface_count,
+                                         sizeof(peer_iface_counter_t), 1);
+
+        // Also send unicast to RPA if joined mesh
+        if (joined_mesh && rpa_address)
+        {
+          // Set upstream interface for sending to RPA
+          rpa_addr.sin6_scope_id = upstream_interface;
+          send_data_plane_message(global_sockfd, &rpa_addr, msg->data,
+                                  msg->data_length, "RPA", 1);
+        }
+      }
+      else if (joined_mesh)
+      {
+        // Verify data is from MESH_ADDRESS on upstream_interface
+        if (ifindex == upstream_interface)
+        {
+          printf("Mesh data plane received from %s on upstream interface %d - fanout to local peers\n",
+                 src_ip, upstream_interface);
+          fanout_data_plane_multiinterface(global_sockfd, msg, rp_group_addr,
+                                           interface_counters, &iface_count,
+                                           sizeof(peer_iface_counter_t), 1);
+        }
+        else
+        {
+          printf("Data plane from unauthorized source on interface %d (expected upstream %d) - dropping\n",
+                 ifindex, upstream_interface);
+        }
+      }
     }
     else
     {
-      // Handle regular MCDS message
-      MCDS_T response = message_callback(*msg, &src_addr, src_ip);
-
-      if (response != ERROR)
+      // Control plane message
+      if (msg->state == MESH_JOIN_ACK && !joined_mesh)
       {
-        send_mcds_message(global_sockfd, &src_addr, response, src_ip, 1);
+        // Extract upstream interface from MESH_JOIN_ACK
+        upstream_interface = src_addr.sin6_scope_id;
+        printf("MESH_JOIN_ACK received from RPA on interface %u - joining MESH_ADDRESS\n", upstream_interface);
+
+        // Join MESH_ADDRESS on upstream_interface only
+        struct ipv6_mreq mreq = {};
+        if (inet_pton(AF_INET6, mesh_address, &mreq.ipv6mr_multiaddr) > 0)
+        {
+          mreq.ipv6mr_interface = upstream_interface;
+          if (setsockopt(global_sockfd, IPPROTO_IPV6, IPV6_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) < 0)
+          {
+            perror("Failed to join MESH_ADDRESS");
+            joined_mesh = 0;
+          }
+          else
+          {
+            joined_mesh = 1;
+            printf("Successfully joined MESH_ADDRESS on upstream interface %u\n", upstream_interface);
+          }
+        }
+      }
+      else if (msg->state == MESH_KEEP_ALIVE && joined_mesh)
+      {
+        // Received MESH_KEEP_ALIVE from RPA - send ACK
+        printf("MESH_KEEP_ALIVE received from RPA - sending ACK\n");
+        send_mcds_message(global_sockfd, &src_addr, MESH_KEEP_ALIVE_ACK, src_ip, 1);
+      }
+      else
+      {
+        MCDS_T response = message_callback(*msg, &src_addr, src_ip);
+        if (response != ERROR)
+        {
+          send_mcds_message(global_sockfd, &src_addr, response, src_ip, 1);
+        }
       }
     }
 

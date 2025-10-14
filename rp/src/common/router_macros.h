@@ -125,7 +125,8 @@
                 bpf_map_update_elem(&peer_map, &lookup_key, &ts, BPF_EXIST);          \
             return XDP_DROP;                                                          \
                                                                                       \
-        case DATA_PLANE:                                                              \
+        default:                                                                      \
+            /* Data plane fanout - check if sender is authorized */                 \
             peer_ts = bpf_map_lookup_elem(&peer_map, &lookup_key);                    \
             if (!peer_ts)                                                             \
                 return XDP_DROP;                                                      \
@@ -144,9 +145,6 @@
                                                                                       \
             /* Standard redirect for multicast */                                   \
             return bpf_redirect(ctx->ingress_ifindex, 0);                           \
-                                                                                      \
-        default:                                                                      \
-            return XDP_DROP;                                                          \
         }                                                                             \
     }
 
@@ -240,7 +238,7 @@
             }                                                                                    \
             return TC_ACT_SHOT;                                                                  \
         }                                                                                        \
-        else if (msg.state == DATA_PLANE)                                                        \
+        else                                                                                     \
         {                                                                                        \
             __u64 *peer_ts = bpf_map_lookup_elem(&peer_map, &key);                               \
             if (!peer_ts)                                                                        \
@@ -261,10 +259,16 @@
                     bpf_clone_redirect(skb, i, 0);                                               \
                 }                                                                                \
             }                                                                                    \
+                                                                                                 \
+            __u32 upstream_key = 0;                                                              \
+            __u32 *upstream_if = bpf_map_lookup_elem(&upstream_iface_map, &upstream_key);        \
+            if (upstream_if && *upstream_if > 0)                                                 \
+            {                                                                                    \
+                return bpf_redirect(*upstream_if, 0);                                            \
+            }                                                                                    \
+                                                                                                 \
             return TC_ACT_SHOT;                                                                  \
         }                                                                                        \
-                                                                                                 \
-        return TC_ACT_SHOT;                                                                      \
     }
 
 static inline int send_xdp_response(struct xdp_md *ctx, MCDS_T response_type)

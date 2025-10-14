@@ -7,47 +7,20 @@
 #include <uapi/linux/pkt_cls.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_endian.h>
+#include "../interface/types.h"
+#include "constants.h"
 
-// Define constants locally to avoid userspace header conflicts
-#define MAX_ENTRIES 1024
-#define MAX_IFACES 16
-#define MAX_ENTRIES_MESH 15
-#define IP_PORT 222
-
-// XDP action codes (now come from UAPI headers, but keeping for compatibility)
 #define XDP_ABORTED 0
 #define XDP_DROP 1
 #define XDP_PASS 2
 #define XDP_TX 3
 #define XDP_REDIRECT 4
 
-// Define types locally
 typedef struct {
     struct in6_addr ip;
     __u32 ifindex;
     __u64 join_time;
 } ip_ifindex_t;
-
-typedef enum {
-    JOIN = 0,
-    JOIN_ACK = 1,
-    JOIN_DENIED = 2,
-    LEAVE = 3,
-    LEAVE_ACK = 4,
-    LEAVE_FAIL = 5,
-    KEEP_ALIVE = 6,
-    KEEP_ALIVE_ACK = 7,
-    ERROR = 8,
-    MESH_JOIN = 9,
-    MESH_JOIN_ACK = 10,
-    MESH_JOIN_DENIED = 11,
-    MESH_LEAVE = 12,
-    MESH_LEAVE_ACK = 13,
-    MESH_LEAVE_FAIL = 14,
-    MESH_KEEP_ALIVE = 15,
-    MESH_KEEP_ALIVE_ACK = 16,
-    DATA_PLANE = 17
-} MCDS_T;
 
 typedef struct {
     MCDS_T state;
@@ -71,5 +44,6 @@ DEFINE_BPF_HASH_MAP(rp_list, ip_ifindex_t, __u64, MAX_ENTRIES_MESH);
 DEFINE_BPF_HASH_MAP(iface_counter, __u32, __u32, MAX_IFACES);
 DEFINE_BPF_HASH_MAP(iface_counter_rp, __u32, __u32, MAX_IFACES);
 DEFINE_BPF_HASH_MAP(multicast_addr_map, __u32, struct in6_addr, 1);
+DEFINE_BPF_HASH_MAP(upstream_iface_map, __u32, __u32, 1);
 
 #endif
