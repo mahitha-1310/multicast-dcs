@@ -106,10 +106,10 @@ static inline uint64_t timespec_to_ns(struct timespec *ts)
 static inline int send_mcds_test_packet(int sockfd, const struct sockaddr_in6 *dest_addr,
                                         MCDS_T state, uint32_t sequence, uint64_t timestamp)
 {
+    (void)timestamp; // Timestamp tracked separately in test infrastructure
     mcds_test packet = {
         .state = state,
-        .sequence = sequence,
-        .timestamp = timestamp};
+        .sequence = sequence};
 
     return sendto(sockfd, &packet, sizeof(packet), 0,
                   (const struct sockaddr *)dest_addr, sizeof(*dest_addr));

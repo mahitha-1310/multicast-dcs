@@ -71,7 +71,7 @@ int send_data_plane_message(int sockfd, const struct sockaddr_in6 *dest, const u
   }
 
   mcds_i *mcds_hdr = (mcds_i *)payload;
-  mcds_hdr->state = DATA_PLANE;
+  mcds_hdr->state = (MCDS_T)0xFF; // Data plane message (not in control plane enum)
   mcds_hdr->data_length = data_length;
 
   // Copy data payload
@@ -91,7 +91,7 @@ int send_data_plane_message(int sockfd, const struct sockaddr_in6 *dest, const u
 
   if (verbose)
   {
-    printf("DATA_PLANE packet sent to %s with %u bytes of data\n", dest_label, data_length);
+    printf("Data plane packet sent to %s with %u bytes of data\n", dest_label, data_length);
   }
 
   free(payload);
@@ -134,9 +134,9 @@ int recv_mcds_message(int sockfd, mcds_i **out_msg, struct sockaddr_in6 *out_src
   if (verbose && out_msg && out_ip)
   {
     mcds_i *msg = (mcds_i *)recv_buf;
-    if (msg->state == DATA_PLANE)
+    if (msg->state == (MCDS_T)0xFF)
     {
-      printf("DATA_PLANE packet received from %s with %u bytes of data\n", out_ip, msg->data_length);
+      printf("Data plane packet received from %s with %u bytes of data\n", out_ip, msg->data_length);
     }
     else
     {
@@ -150,12 +150,8 @@ int recv_mcds_message(int sockfd, mcds_i **out_msg, struct sockaddr_in6 *out_src
 int fanout_data_plane(int sockfd, mcds_i *data_msg, struct sockaddr_in6 *src_addr, const char *src_ip, const char *multicast_addr, int verbose,
                       void *peer_list, int *peer_count, size_t peer_struct_size)
 {
-  if (!data_msg || data_msg->state != DATA_PLANE)
+  if (!data_msg)
   {
-    if (verbose)
-    {
-      printf("Invalid DATA_PLANE message for fanout\n");
-    }
     return -1;
   }
 
@@ -184,7 +180,7 @@ int fanout_data_plane(int sockfd, mcds_i *data_msg, struct sockaddr_in6 *src_add
   {
     if (verbose)
     {
-      printf("DATA_PLANE from %s unauthorized - not in peer list, dropping\n", src_ip);
+      printf("Data plane from %s unauthorized - not in peer list, dropping\n", src_ip);
     }
     return -1;
   }
@@ -202,7 +198,7 @@ int fanout_data_plane(int sockfd, mcds_i *data_msg, struct sockaddr_in6 *src_add
 
   if (verbose)
   {
-    printf("DATA_PLANE fanout from %s to multicast %s with %u bytes of data\n",
+    printf("Data plane fanout from %s to multicast %s with %u bytes of data\n",
            src_ip, multicast_addr, data_msg->data_length);
   }
 
@@ -212,12 +208,64 @@ int fanout_data_plane(int sockfd, mcds_i *data_msg, struct sockaddr_in6 *src_add
   {
     if (verbose)
     {
-      printf("Failed to fanout DATA_PLANE message to multicast %s\n", multicast_addr);
+      printf("Failed to fanout data plane message to multicast %s\n", multicast_addr);
     }
     return -1;
   }
 
   return 0;
+}
+
+// Fanout data plane to all active interfaces with multicast
+int fanout_data_plane_multiinterface(int sockfd, mcds_i *data_msg, const char *multicast_addr,
+                                     void *interface_counters, int *iface_count, size_t counter_struct_size, int verbose)
+{
+  if (!data_msg || !interface_counters || !iface_count)
+  {
+    return -1;
+  }
+
+  struct sockaddr_in6 multicast_dest = {};
+  multicast_dest.sin6_family = AF_INET6;
+  if (inet_pton(AF_INET6, multicast_addr, &multicast_dest.sin6_addr) <= 0)
+  {
+    if (verbose)
+    {
+      printf("Failed to parse multicast address: %s\n", multicast_addr);
+    }
+    return -1;
+  }
+
+  char *counters = (char *)interface_counters;
+  int sent_count = 0;
+
+  for (int i = 0; i < *iface_count; i++)
+  {
+    uint32_t ifindex = *(uint32_t *)(counters + i * counter_struct_size);
+
+    // Set scope_id for specific interface
+    multicast_dest.sin6_scope_id = ifindex;
+
+    if (send_data_plane_message(sockfd, &multicast_dest, data_msg->data,
+                                data_msg->data_length, multicast_addr, 0) < 0)
+    {
+      if (verbose)
+      {
+        printf("Failed to fanout to interface %d\n", ifindex);
+      }
+    }
+    else
+    {
+      sent_count++;
+    }
+  }
+
+  if (verbose && sent_count > 0)
+  {
+    printf("Data plane fanned out to %d interfaces (multicast %s)\n", sent_count, multicast_addr);
+  }
+
+  return sent_count > 0 ? 0 : -1;
 }
 
 int create_bpf_hash_map(const char *map_name, size_t key_size, size_t value_size,

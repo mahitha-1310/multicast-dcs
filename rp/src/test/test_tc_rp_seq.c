@@ -1,29 +1,13 @@
-#include <linux/bpf.h>
-#include <linux/if_ether.h>
-#include <linux/ipv6.h>
-#include <linux/pkt_cls.h>
-#include <bpf/bpf_helpers.h>
-#include <bpf/bpf_endian.h>
-#include "../common/mdcs.h"
+#include "../common/bpf_defs.h"
 
-#include "../common/constants.h"
-#include "include/mdcs_test.h"
+// Test-specific message structure with sequence tracking
+typedef struct {
+    MCDS_T state;
+    __u32 sequence;
+    __u64 timestamp;
+} mcds_test;
 
-struct
-{
-  __uint(type, BPF_MAP_TYPE_HASH);
-  __uint(max_entries, MAX_ENTRIES);
-  __type(key, ip_ifindex_t);
-  __type(value, __u64);
-} peer_list SEC(".maps");
-
-struct
-{
-  __uint(type, BPF_MAP_TYPE_HASH);
-  __uint(max_entries, MAX_IFACES);
-  __type(key, __u32);
-  __type(value, __u32);
-} iface_counter SEC(".maps");
+// Maps are already defined in bpf_defs.h
 
 SEC("tc")
 int rp_router(struct __sk_buff *skb)

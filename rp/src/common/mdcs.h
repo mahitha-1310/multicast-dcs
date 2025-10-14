@@ -163,6 +163,17 @@ typedef struct
   MCDS_T keep_alive;
 } keepalive_args_t;
 
+typedef struct
+{
+  const char *group_addr;
+  int *global_sockfd;
+  int *counter_map_fd;
+  pthread_mutex_t *mutex;
+  const char *participant_name;
+  int interval;
+  MCDS_T keep_alive;
+} keepalive_bpf_args_t;
+
 #ifndef __BPF__
 
 int send_mcds_message(int sockfd, const struct sockaddr_in6 *dest, MCDS_T state, const char *dest_label, int verbose);
@@ -206,6 +217,62 @@ static inline void *keepalive_thread(void *arg)
     if (*(args->iface_count) > 0)
     {
       printf("Sent keep-alive messages to %d active interfaces\n", *(args->iface_count));
+    }
+
+    pthread_mutex_unlock(args->mutex);
+  }
+
+  return NULL;
+}
+
+static inline void *keepalive_bpf_thread(void *arg)
+{
+  keepalive_bpf_args_t *args = (keepalive_bpf_args_t *)arg;
+  struct sockaddr_in6 multicast_dest = {0};
+
+  multicast_dest.sin6_family = AF_INET6;
+  if (parse_ipv6_address(args->group_addr, &multicast_dest) < 0)
+  {
+    printf("Failed to parse keep-alive multicast address: %s\n", args->group_addr);
+    return NULL;
+  }
+
+  while (1)
+  {
+    sleep(args->interval);
+
+    pthread_mutex_lock(args->mutex);
+
+    // Iterate through BPF map to get all active interfaces
+    __u32 key = 0, next_key;
+    int sent_count = 0;
+
+    while (bpf_map_get_next_key(*(args->counter_map_fd), &key, &next_key) == 0)
+    {
+      __u32 count_value;
+      if (bpf_map_lookup_elem(*(args->counter_map_fd), &next_key, &count_value) == 0 && count_value > 0)
+      {
+        // Set scope_id for the specific interface
+        multicast_dest.sin6_scope_id = next_key;
+
+        printf("Sending keep-alive to interface %u (multicast group %s)\n",
+               next_key, args->group_addr);
+
+        if (send_mcds_message(*(args->global_sockfd), &multicast_dest, args->keep_alive, args->group_addr, 1) < 0)
+        {
+          printf("Failed to send keep-alive to interface %u\n", next_key);
+        }
+        else
+        {
+          sent_count++;
+        }
+      }
+      key = next_key;
+    }
+
+    if (sent_count > 0)
+    {
+      printf("Sent keep-alive messages to %d active interfaces\n", sent_count);
     }
 
     pthread_mutex_unlock(args->mutex);
@@ -388,6 +455,102 @@ static inline int start_userspace_garbage_collector(pthread_t *gc_thread, gc_use
 {
   return pthread_create(gc_thread, NULL, userspace_garbage_collection_thread, config);
 }
+
+#define DEFINE_MESSAGE_CALLBACK(participant_type, participant_array, count_var, \
+                                 join_state, join_ack_state, join_denied_state, \
+                                 leave_state, leave_ack_state, leave_fail_state, \
+                                 keepalive_state, keepalive_ack_state, \
+                                 max_entries_val, participant_label, \
+                                 add_func, remove_func, find_func, \
+                                 increment_counter_func, decrement_counter_func, get_counter_func) \
+MCDS_T message_callback(mcds_i msg, struct sockaddr_in6 *src_addr, char *src_ip) \
+{ \
+  struct in6_addr ip = src_addr->sin6_addr; \
+  uint32_t ifindex = src_addr->sin6_scope_id; \
+  time_t current_time = time(NULL); \
+ \
+  switch (msg.state) \
+  { \
+  case join_state: \
+  { \
+    int ret = add_func(participant_array, &count_var, &ip, ifindex, current_time); \
+    if (ret < 0) \
+    { \
+      if (errno == E2BIG) \
+      { \
+        printf(participant_label " with address %s denied - " participant_label " list at capacity (%d entries)\n", src_ip, max_entries_val); \
+      } \
+      else \
+      { \
+        printf(participant_label " with address %s already exists - JOIN denied\n", src_ip); \
+      } \
+      return join_denied_state; \
+    } \
+ \
+    increment_counter_func(ifindex); \
+    uint32_t iface_count = get_counter_func(ifindex); \
+ \
+    printf(participant_label " with address %s joined successfully on interface %d at %s", \
+           src_ip, ifindex, ctime(&current_time)); \
+    printf("Interface %d now has %d " participant_label "s (%d/%d total " participant_label "s)\n", \
+           ifindex, iface_count, count_var, max_entries_val); \
+ \
+    return join_ack_state; \
+  } \
+  case leave_state: \
+  { \
+    int ret = remove_func(participant_array, &count_var, &ip, ifindex); \
+    if (ret < 0) \
+    { \
+      printf(participant_label " with address %s failed to leave - not found in " participant_label " list\n", src_ip); \
+      return leave_fail_state; \
+    } \
+ \
+    decrement_counter_func(ifindex); \
+    uint32_t iface_count = get_counter_func(ifindex); \
+ \
+    printf(participant_label " with address %s left successfully from interface %d\n", src_ip, ifindex); \
+    printf("Interface %d now has %d " participant_label "s (%d/%d total " participant_label "s)\n", \
+           ifindex, iface_count, count_var, max_entries_val); \
+ \
+    return leave_ack_state; \
+  } \
+  case keepalive_state: \
+  { \
+    int idx = find_func(participant_array, count_var, &ip, ifindex); \
+    if (idx >= 0) \
+    { \
+      printf(participant_label " with address %s sent keep-alive from correct interface %d\n", src_ip, ifindex); \
+      return keepalive_ack_state; \
+    } \
+    else \
+    { \
+      printf(participant_label " with address %s sent keep-alive but not found or wrong interface %d\n", src_ip, ifindex); \
+      return ERROR; \
+    } \
+  } \
+  case keepalive_ack_state: \
+  { \
+    int idx = find_func(participant_array, count_var, &ip, ifindex); \
+    if (idx >= 0) \
+    { \
+      participant_array[idx].join_time = current_time; \
+      printf(participant_label " with address %s keep-alive ACK processed - timestamp updated\n", src_ip); \
+      return ERROR; \
+    } \
+    else \
+    { \
+      printf(participant_label " with address %s sent keep-alive ACK but not found in " participant_label " list\n", src_ip); \
+      return ERROR; \
+    } \
+  } \
+  default: \
+  { \
+    return ERROR; \
+  } \
+  } \
+}
+
 #endif /* __BPF__ */
 
 #endif

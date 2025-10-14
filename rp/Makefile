@@ -3,6 +3,7 @@ COMMON_DIR = $(SRC_DIR)/common
 INTERFACE_DIR = $(SRC_DIR)/interface
 TC_DIR = $(SRC_DIR)/tc
 XDP_DIR = $(SRC_DIR)/xdp
+HXDP_DIR = $(SRC_DIR)/hxdp
 USER_DIR = $(SRC_DIR)/user
 TEST_DIR = $(SRC_DIR)/test
 BUILD_DIR = build
@@ -11,10 +12,12 @@ LOADER_DIR = loader
 LIBBPF_DIR = libbpf/src
 LIBBPF_INSTALL_DIR = $(LIBBPF_DIR)
 LIBBPF_HEADERS = $(LIBBPF_DIR)/../include
+LIBBPF_UAPI = $(LIBBPF_DIR)/../include/uapi
 
 CC = clang
-BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra
-CFLAGS = -Wall -Wextra -O2 -g -I$(LIBBPF_HEADERS) -I$(COMMON_DIR) -I$(INTERFACE_DIR)
+BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra -I$(LIBBPF_HEADERS) -D__wsum=__u32
+HXDP_BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra -D__wsum=__u32 -fglobal-headers
+CFLAGS = -Wall -Wextra -O2 -g -I$(LIBBPF_UAPI) -I$(LIBBPF_HEADERS) -I$(COMMON_DIR) -I$(INTERFACE_DIR)
 LDFLAGS = $(LIBBPF_INSTALL_DIR)/libbpf.a -lelf -lz
 
 TC_PROG = $(BUILD_DIR)/tc_rp.o
@@ -33,13 +36,14 @@ TEST_PEER_SEQ = $(BUILD_DIR)/test_peer_seq
 TEST_RP_SEQ = $(BUILD_DIR)/test_rp_seq
 TEST_XDP_RP_SEQ = $(BUILD_DIR)/test_xdp_rp_seq.o
 TEST_TC_RP_SEQ = $(BUILD_DIR)/test_tc_rp_seq.o
+TEST_HXDP_RP_SEQ = $(BUILD_DIR)/test_hxdp_rp_seq.o
 
 TC_SOURCES = $(TC_DIR)/tc_rp.c
 TC_RPA_SOURCES = $(TC_DIR)/tc_rpa.c
 XDP_SOURCES = $(XDP_DIR)/xdp_rp.c
 XDP_RPA_SOURCES = $(XDP_DIR)/xdp_rpa.c
-HXDP_RP_SOURCES = $(XDP_DIR)/hxdp_rp.c
-HXDP_RPA_SOURCES = $(XDP_DIR)/hxdp_rpa.c
+HXDP_RP_SOURCES = $(HXDP_DIR)/hxdp_rp.c
+HXDP_RPA_SOURCES = $(HXDP_DIR)/hxdp_rpa.c
 LOADER_SOURCES = $(USER_DIR)/loader.c
 PEER_SOURCES = $(USER_DIR)/us_peer.c
 RP_SOURCES = $(USER_DIR)/us_rp.c
@@ -50,15 +54,16 @@ TEST_PEER_SEQ_SOURCES = $(TEST_DIR)/test_peer_seq.c
 TEST_RP_SEQ_SOURCES = $(TEST_DIR)/test_rp_seq.c
 TEST_XDP_RP_SEQ_SOURCES = $(TEST_DIR)/test_xdp_rp_seq.c
 TEST_TC_RP_SEQ_SOURCES = $(TEST_DIR)/test_tc_rp_seq.c
+TEST_HXDP_RP_SEQ_SOURCES = $(TEST_DIR)/hxdp/test_hxdp_rp_seq.c
 COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h) $(wildcard $(TEST_DIR)/include/*.h)
 
 .DEFAULT_GOAL := userspace
 
-userspace: $(PEER) $(RP_COMPLETE) $(RPA_COMPLETE)
+userspace: dependencies $(PEER) $(RP_COMPLETE) $(RPA_COMPLETE)
 
 xdp: dependencies $(XDP_PROG) $(XDP_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA)
 
-hxdp: dependencies $(HXDP_RP_PROG) $(HXDP_RPA_PROG)
+hxdp: dependencies $(HXDP_RP_PROG) $(HXDP_RPA_PROG) $(LOADER) $(PEER)
 
 tc: dependencies $(TC_PROG) $(TC_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA)
 
@@ -73,7 +78,7 @@ install_libbpf:
 	@if [ ! -f "$(LIBBPF_INSTALL_DIR)/libbpf.a" ]; then \
 		echo "Installing libbpf..."; \
 		rm -rf libbpf; \
-		git clone --depth=1 --branch v1.5.0 https://github.com/libbpf/libbpf.git; \
+		git clone --depth=1 --branch v1.3.0 https://github.com/libbpf/libbpf.git; \
 		rm -rf libbpf/.git; \
 		cd libbpf/src && make && make install_headers PREFIX=../; \
 		echo "libbpf built successfully."; \
@@ -101,13 +106,13 @@ $(XDP_RPA_PROG): $(XDP_RPA_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 	@echo "Building XDP RPA program: $@"
 	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(XDP_RPA_SOURCES) -o $@
 
-$(HXDP_RP_PROG): $(HXDP_RP_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
-	@echo "Building hXDP RP program: $@"
-	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(HXDP_RP_SOURCES) -o $@
+$(HXDP_RP_PROG): $(HXDP_RP_SOURCES) | $(BUILD_DIR)
+	@echo "Building hXDP RP program (using system headers): $@"
+	$(CC) $(HXDP_BPF_CFLAGS) -c $(HXDP_RP_SOURCES) -o $@
 
-$(HXDP_RPA_PROG): $(HXDP_RPA_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
-	@echo "Building hXDP RPA program: $@"
-	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -c $(HXDP_RPA_SOURCES) -o $@
+$(HXDP_RPA_PROG): $(HXDP_RPA_SOURCES) | $(BUILD_DIR)
+	@echo "Building hXDP RPA program (using system headers): $@"
+	$(CC) $(HXDP_BPF_CFLAGS) -c $(HXDP_RPA_SOURCES) -o $@
 
 $(LOADER): $(LOADER_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR) dependencies
 	@echo "Building loader: $@"
@@ -150,6 +155,10 @@ $(TEST_TC_RP_SEQ): $(TEST_TC_RP_SEQ_SOURCES) $(COMMON_HEADERS) | $(BUILD_DIR)
 	@echo "Building test TC sequence program: $@"
 	$(CC) $(BPF_CFLAGS) -I$(COMMON_DIR) -I$(INTERFACE_DIR) -I$(TEST_DIR) -c $(TEST_TC_RP_SEQ_SOURCES) -o $@
 
+$(TEST_HXDP_RP_SEQ): $(TEST_HXDP_RP_SEQ_SOURCES) | $(BUILD_DIR)
+	@echo "Building test hXDP sequence program (using system headers): $@"
+	$(CC) $(HXDP_BPF_CFLAGS) -c $(TEST_HXDP_RP_SEQ_SOURCES) -o $@
+
 .PHONY: userspace tc xdp hxdp all test loader peer rp rpa rp_complete rpa_complete tc_prog tc_rpa_prog xdp_prog xdp_rpa_prog hxdp_rp_prog hxdp_rpa_prog
 loader: $(LOADER)
 tc_prog: $(TC_PROG)
@@ -179,17 +188,20 @@ check:
 	@echo "Source files found:"
 	@find $(SRC_DIR) -name "*.c" -o -name "*.h" | head -10
 
-.PHONY: test
-test: test-seq
-	@echo "Note: Legacy test target redirects to test-seq (sequence-aware tests)"
-
 .PHONY: test-seq
-test-seq: $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_XDP_RP_SEQ) $(TEST_TC_RP_SEQ) $(LOADER)
+test-seq: dependencies $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_XDP_RP_SEQ) $(TEST_TC_RP_SEQ) $(LOADER)
 	@echo "Sequence test programs built successfully in $(BUILD_DIR)/"
 	@echo "  $(TEST_PEER_SEQ) - Performance test client with sequence tracking"
 	@echo "  $(TEST_RP_SEQ) - Userspace RP with sequence support"
 	@echo "  $(TEST_XDP_RP_SEQ) - XDP BPF RP with sequence support"
 	@echo "  $(TEST_TC_RP_SEQ) - TC BPF RP with sequence support"
+	@echo "  $(LOADER) - BPF program loader"
+
+.PHONY: hxdp-test-seq
+hxdp-test-seq: dependencies $(TEST_HXDP_RP_SEQ) $(TEST_PEER_SEQ) $(LOADER)
+	@echo "hXDP test programs built successfully in $(BUILD_DIR)/"
+	@echo "  $(TEST_HXDP_RP_SEQ) - hXDP BPF RP with sequence support (using system headers, hardware-accelerated compatible)"
+	@echo "  $(TEST_PEER_SEQ) - Performance test client with sequence tracking"
 	@echo "  $(LOADER) - BPF program loader"
 
 
@@ -210,19 +222,19 @@ distclean: clean clean-deps
 .PHONY: help
 help:
 	@echo "Available targets:"
-	@echo "  userspace    - Build userspace-only components (us_peer, us_rp_complete, us_rpa_complete) [default]"
-	@echo "  xdp          - Build XDP components (xdp_rp.o, xdp_rpa.o, loader, us_peer, us_rp, us_rpa)"
-	@echo "  hxdp         - Build hXDP-compatible components (hxdp_rp.o, hxdp_rpa.o)"
-	@echo "  tc           - Build TC components (tc_rp.o, tc_rpa.o, loader, us_peer, us_rp, us_rpa)"
-	@echo "  all          - Build all components"
-	@echo "  test         - Build test programs in src/test"
-	@echo "  test-seq     - Build sequence tracking test programs"
-	@echo "  dependencies - Install libbpf"
-	@echo "  debug        - Build with debug flags"
-	@echo "  check        - Check build environment"
-	@echo "  clean        - Remove build artifacts"
-	@echo "  distclean    - Remove all generated files"
-	@echo "  help         - Show this help message"
+	@echo "  userspace      - Build userspace-only components (peer, rp_complete, rpa_complete) [default]"
+	@echo "  xdp            - Build XDP components (xdp_rp.o, xdp_rpa.o, loader, peer, rp, rpa)"
+	@echo "  tc             - Build TC components (tc_rp.o, tc_rpa.o, loader, peer, rp, rpa)"
+	@echo "  hxdp           - Build hXDP production (hxdp_rp.o, hxdp_rpa.o, loader, peer) using system headers for eBPF"
+	@echo "  hxdp-test-seq  - Build hXDP test (test_hxdp_rp_seq.o, test_peer_seq, loader) using system headers for eBPF"
+	@echo "  all            - Build all non-hXDP components (userspace + xdp + tc)"
+	@echo "  test-seq       - Build sequence tracking test programs (XDP, TC, userspace variants)"
+	@echo "  dependencies   - Install project libbpf (v1.3.0)"
+	@echo "  debug          - Build with debug flags"
+	@echo "  check          - Check build environment"
+	@echo "  clean          - Remove build artifacts"
+	@echo "  distclean      - Remove all generated files including libbpf"
+	@echo "  help           - Show this help message"
 
 # Prevent make from deleting intermediate files
 .PRECIOUS: $(BUILD_DIR)/%.o

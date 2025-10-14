@@ -1,10 +1,32 @@
 #ifndef BPF_DEFS_H
 #define BPF_DEFS_H
-#include <linux/bpf.h>
-#include <errno.h>
-#include <string.h>
+#include <linux/if_ether.h>
+#include <linux/ipv6.h>
+#include <linux/types.h>
+#include <uapi/linux/bpf.h>
+#include <uapi/linux/pkt_cls.h>
 #include <bpf/bpf_helpers.h>
-#include "mdcs.h"
+#include <bpf/bpf_endian.h>
+#include "../interface/types.h"
+#include "constants.h"
+
+#define XDP_ABORTED 0
+#define XDP_DROP 1
+#define XDP_PASS 2
+#define XDP_TX 3
+#define XDP_REDIRECT 4
+
+typedef struct {
+    struct in6_addr ip;
+    __u32 ifindex;
+    __u64 join_time;
+} ip_ifindex_t;
+
+typedef struct {
+    MCDS_T state;
+    __u32 data_length;
+    unsigned char data[];
+} mcds_i;
 
 
 #define DEFINE_BPF_HASH_MAP(map_name, key_type, value_type, max_entries_val) \
@@ -22,5 +44,6 @@ DEFINE_BPF_HASH_MAP(rp_list, ip_ifindex_t, __u64, MAX_ENTRIES_MESH);
 DEFINE_BPF_HASH_MAP(iface_counter, __u32, __u32, MAX_IFACES);
 DEFINE_BPF_HASH_MAP(iface_counter_rp, __u32, __u32, MAX_IFACES);
 DEFINE_BPF_HASH_MAP(multicast_addr_map, __u32, struct in6_addr, 1);
+DEFINE_BPF_HASH_MAP(upstream_iface_map, __u32, __u32, 1);
 
 #endif

@@ -25,6 +25,12 @@ static pthread_mutex_t peer_mutex = PTHREAD_MUTEX_INITIALIZER;
 static int peer_list_fd = -1;
 static int interface_counter_fd = -1;
 static int multicast_addr_fd = -1;
+static int upstream_iface_fd = -1;
+
+// RP mesh variables
+static struct sockaddr_in6 rpa_addr = {0};
+static uint32_t upstream_interface = 0;
+static int joined_mesh = 0;
 
 static int set_multicast_address(const char *multicast_addr_str)
 {
@@ -35,7 +41,7 @@ static int set_multicast_address(const char *multicast_addr_str)
     return -1;
   }
 
-  __u32 key = 0; // Single entry map
+  __u32 key = 0;
   if (bpf_map_update_elem(multicast_addr_fd, &key, &multicast_addr.sin6_addr, BPF_ANY) < 0)
   {
     printf("Failed to update multicast address in BPF map\n");
@@ -56,6 +62,8 @@ int main(int argc, char *argv[])
 
   const char *config_file = argv[1];
   const char *rp_group_addr = get_value_from_config(config_file, "RP_GROUP_ADDRESS");
+  const char *rpa_address = get_value_from_config(config_file, "RPA_ADDRESS");
+  const char *mesh_address = get_value_from_config(config_file, "MESH_ADDRESS");
 
   if (!rp_group_addr)
   {
@@ -63,42 +71,54 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
 
-  printf("Config parsed successfully\nRP_GROUP_ADDRESS: %s\nIP_PORT: %d\n", rp_group_addr, IP_PORT);
+  printf("Config parsed successfully\nRP_GROUP_ADDRESS: %s\n", rp_group_addr);
+
+  if (rpa_address && mesh_address)
+  {
+    printf("RPA_ADDRESS: %s\nMESH_ADDRESS: %s\n", rpa_address, mesh_address);
+    if (parse_ipv6_address(rpa_address, &rpa_addr) < 0)
+    {
+      fprintf(stderr, "Failed to parse RPA_ADDRESS\n");
+      return EXIT_FAILURE;
+    }
+  }
+  else
+  {
+    printf("No RPA configured - operating in standalone mode\n");
+  }
 
   if (set_multicast_address(rp_group_addr) < 0)
   {
     return EXIT_FAILURE;
   }
 
-  global_sockfd = create_ipv6_raw_socket(IP_PORT, 1);
+  printf("IP_PORT: %d\n", IP_PORT);
+
+  global_sockfd = create_ipv6_raw_socket(IP_PORT);
   if (global_sockfd < 0)
   {
     return EXIT_FAILURE;
   }
 
-  // Configure keepalive thread arguments
-  keepalive_args_t keepalive_args = {
+  keepalive_bpf_args_t keepalive_args = {
       .group_addr = rp_group_addr,
       .global_sockfd = &global_sockfd,
+      .counter_map_fd = &interface_counter_fd,
       .mutex = &peer_mutex,
-      .interface_counters = NULL, // No userspace interface counters in BPF mode
-      .iface_count = NULL,        // No userspace interface counters in BPF mode
-      .counter_struct_size = 0,   // No userspace interface counters in BPF mode
       .participant_name = "peer",
       .interval = KEEP_ALIVE_INTERVAL,
       .keep_alive = KEEP_ALIVE};
 
   pthread_t keepalive_tid;
-  if (pthread_create(&keepalive_tid, NULL, keepalive_thread, &keepalive_args) != 0)
+  if (pthread_create(&keepalive_tid, NULL, keepalive_bpf_thread, &keepalive_args) != 0)
   {
     fprintf(stderr, "Failed to create keep-alive thread\n");
     close(global_sockfd);
     return EXIT_FAILURE;
   }
 
-  printf("Keep-alive thread started to %s\n", rp_group_addr);
+  printf("BPF keep-alive thread started to %s\n", rp_group_addr);
 
-  // Setup BPF garbage collection thread
   gc_bpf_config_t gc_config = {
       .peer_map_fd = &peer_list_fd,
       .counter_map_fd = &interface_counter_fd,
@@ -119,6 +139,57 @@ int main(int argc, char *argv[])
          GC_INTERVAL, GC_THRESHOLD_PEERS);
   printf("RP daemon started - BPF maps pinned and threads running\n");
 
+  if (rpa_address && mesh_address)
+  {
+    printf("Sending MESH_JOIN to RPA at %s...\n", rpa_address);
+    if (send_mcds_message(global_sockfd, &rpa_addr, MESH_JOIN, rpa_address, 1) < 0)
+    {
+      fprintf(stderr, "Failed to send MESH_JOIN to RPA\n");
+    }
+
+    while (!joined_mesh)
+    {
+      struct sockaddr_in6 src_addr = {};
+      char src_ip[INET6_ADDRSTRLEN] = {};
+      mcds_i *msg = NULL;
+
+      if (recv_mcds_message(global_sockfd, &msg, &src_addr, src_ip, sizeof(src_ip), 1) == 0)
+      {
+        if (msg->state == MESH_JOIN_ACK)
+        {
+          upstream_interface = src_addr.sin6_scope_id;
+          printf("MESH_JOIN_ACK received from RPA on interface %u - joining MESH_ADDRESS\n", upstream_interface);
+
+          struct ipv6_mreq mreq = {};
+          if (inet_pton(AF_INET6, mesh_address, &mreq.ipv6mr_multiaddr) > 0)
+          {
+            mreq.ipv6mr_interface = upstream_interface;
+            if (setsockopt(global_sockfd, IPPROTO_IPV6, IPV6_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) < 0)
+            {
+              perror("Failed to join MESH_ADDRESS");
+              joined_mesh = 0;
+            }
+            else
+            {
+              joined_mesh = 1;
+              printf("Successfully joined MESH_ADDRESS on upstream interface %u\n", upstream_interface);
+
+              __u32 key = 0;
+              if (bpf_map_update_elem(upstream_iface_fd, &key, &upstream_interface, BPF_ANY) < 0)
+              {
+                perror("Failed to update upstream_iface_map");
+              }
+              else
+              {
+                printf("Upstream interface %u stored in BPF map for TC data plane\n", upstream_interface);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   pthread_join(keepalive_tid, NULL);
 
   close(global_sockfd);
@@ -128,6 +199,8 @@ int main(int argc, char *argv[])
     close(interface_counter_fd);
   if (multicast_addr_fd >= 0)
     close(multicast_addr_fd);
+  if (upstream_iface_fd >= 0)
+    close(upstream_iface_fd);
 
   return EXIT_SUCCESS;
 }

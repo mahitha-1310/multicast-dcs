@@ -15,7 +15,7 @@
 #include <sys/types.h>
 #include <linux/sockios.h>
 
-static inline int create_ipv6_raw_socket(int protocol, int verbose)
+static inline int create_ipv6_raw_socket(int protocol)
 {
     int sockfd = socket(AF_INET6, SOCK_RAW, protocol);
     if (sockfd < 0)
@@ -24,7 +24,7 @@ static inline int create_ipv6_raw_socket(int protocol, int verbose)
         return -1;
     }
 
-    int buf_size = 16 * 1024 * 1024; // 16MB
+    int buf_size = 16 * 1024 * 1024;
     if (setsockopt(sockfd, SOL_SOCKET, SO_RCVBUF, &buf_size, sizeof(buf_size)) < 0)
     {
         perror("Failed to set SO_RCVBUF");
@@ -34,11 +34,13 @@ static inline int create_ipv6_raw_socket(int protocol, int verbose)
         perror("Failed to set SO_SNDBUF");
     }
 
-
-    if (verbose)
+    int loop = 0;
+    if (setsockopt(sockfd, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, &loop, sizeof(loop)) < 0)
     {
-        printf("Created IPv6 raw socket with protocol %d (16MB buffers)\n", protocol);
+        perror("Failed to disable IPV6_MULTICAST_LOOP");
     }
+
+    printf("Created IPv6 raw socket with protocol %d (16MB buffers, loopback disabled)\n", protocol);
     return sockfd;
 }
 
@@ -71,7 +73,7 @@ static inline int is_ipv6(const char *ip_str)
     return strchr(ip_str, ':') != NULL;
 }
 
-static inline int create_ipv6_raw_socket_client(int protocol, const char *group_addr, int verbose)
+static inline int create_ipv6_raw_socket_client(int protocol, const char *group_addr)
 {
     int sockfd = socket(AF_INET6, SOCK_RAW, protocol);
     if (sockfd < 0)
@@ -80,7 +82,7 @@ static inline int create_ipv6_raw_socket_client(int protocol, const char *group_
         return -1;
     }
 
-    int buf_size = 16 * 1024 * 1024; // 16MB
+    int buf_size = 16 * 1024 * 1024;
     if (setsockopt(sockfd, SOL_SOCKET, SO_RCVBUF, &buf_size, sizeof(buf_size)) < 0)
     {
         perror("Failed to set SO_RCVBUF");
@@ -99,7 +101,7 @@ static inline int create_ipv6_raw_socket_client(int protocol, const char *group_
             close(sockfd);
             return -1;
         }
-        mreq.ipv6mr_interface = 0; // Automatic interface selection
+        mreq.ipv6mr_interface = 0;
 
         if (setsockopt(sockfd, IPPROTO_IPV6, IPV6_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) < 0)
         {
@@ -108,36 +110,15 @@ static inline int create_ipv6_raw_socket_client(int protocol, const char *group_
             return -1;
         }
 
-        if (verbose)
-        {
-            printf("Created IPv6 raw socket with protocol %d (16MB buffers, joined multicast %s)\n",
-                   protocol, group_addr);
-        }
+        printf("Created IPv6 raw socket with protocol %d (16MB buffers, joined multicast %s)\n",
+               protocol, group_addr);
     }
     else
     {
-        if (verbose)
-        {
-            printf("Created IPv6 raw socket with protocol %d (16MB buffers, no multicast join)\n", protocol);
-        }
+        printf("Created IPv6 raw socket with protocol %d (16MB buffers, no multicast join)\n", protocol);
     }
 
     return sockfd;
 }
-
-
-
-#define create_ipv6_raw_socket_default(protocol) \
-    create_ipv6_raw_socket(protocol, 1)
-
-#define create_ipv6_raw_socket_client_default(protocol, group_addr) \
-    create_ipv6_raw_socket_client(protocol, group_addr, 1)
-
-#define create_ipv6_raw_socket_test(protocol) \
-    create_ipv6_raw_socket(protocol, 0)
-
-#define create_ipv6_raw_socket_client_test(protocol, group_addr) \
-    create_ipv6_raw_socket_client(protocol, group_addr, 0)
-
 
 #endif
