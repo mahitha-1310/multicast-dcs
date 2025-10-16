@@ -80,6 +80,8 @@ static MCDS_T process_worst_case_join_userspace(
 int send_mcds_test_response(int sockfd, const struct sockaddr_in6 *dest_addr,
                             MCDS_T response, uint32_t sequence, uint64_t timestamp)
 {
+    (void)timestamp;
+
     mcds_test packet = {
         .state = response,
         .sequence = sequence};

@@ -59,15 +59,22 @@ COMMON_HEADERS = $(wildcard $(COMMON_DIR)/*.h) $(wildcard $(INTERFACE_DIR)/*.h) 
 
 .DEFAULT_GOAL := userspace
 
-userspace: dependencies $(PEER) $(RP_COMPLETE) $(RPA_COMPLETE)
+.PHONY: print-compiler-info
+print-compiler-info:
+	@echo "========================================="
+	@echo "Compiler: $(CC)"
+	@$(CC) --version | head -n1
+	@echo "========================================="
 
-xdp: dependencies $(XDP_PROG) $(XDP_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA)
+userspace: print-compiler-info dependencies $(PEER) $(RP_COMPLETE) $(RPA_COMPLETE)
 
-hxdp: dependencies $(HXDP_RP_PROG) $(HXDP_RPA_PROG) $(LOADER) $(PEER)
+xdp: print-compiler-info dependencies $(XDP_PROG) $(XDP_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA)
 
-tc: dependencies $(TC_PROG) $(TC_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA)
+hxdp: print-compiler-info dependencies $(HXDP_RP_PROG) $(HXDP_RPA_PROG) $(LOADER) $(PEER)
 
-all: dependencies $(TC_PROG) $(TC_RPA_PROG) $(XDP_PROG) $(XDP_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA) $(RP_COMPLETE) $(RPA_COMPLETE)
+tc: print-compiler-info dependencies $(TC_PROG) $(TC_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA)
+
+all: print-compiler-info dependencies $(TC_PROG) $(TC_RPA_PROG) $(XDP_PROG) $(XDP_RPA_PROG) $(LOADER) $(PEER) $(RP) $(RPA) $(RP_COMPLETE) $(RPA_COMPLETE)
 
 .PHONY: dependencies
 dependencies: install_libbpf
@@ -189,7 +196,7 @@ check:
 	@find $(SRC_DIR) -name "*.c" -o -name "*.h" | head -10
 
 .PHONY: test-seq
-test-seq: dependencies $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_XDP_RP_SEQ) $(TEST_TC_RP_SEQ) $(LOADER)
+test-seq: print-compiler-info dependencies $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_XDP_RP_SEQ) $(TEST_TC_RP_SEQ) $(LOADER)
 	@echo "Sequence test programs built successfully in $(BUILD_DIR)/"
 	@echo "  $(TEST_PEER_SEQ) - Performance test client with sequence tracking"
 	@echo "  $(TEST_RP_SEQ) - Userspace RP with sequence support"
@@ -198,7 +205,7 @@ test-seq: dependencies $(TEST_PEER_SEQ) $(TEST_RP_SEQ) $(TEST_XDP_RP_SEQ) $(TEST
 	@echo "  $(LOADER) - BPF program loader"
 
 .PHONY: hxdp-test-seq
-hxdp-test-seq: dependencies $(TEST_HXDP_RP_SEQ) $(TEST_PEER_SEQ) $(LOADER)
+hxdp-test-seq: print-compiler-info dependencies $(TEST_HXDP_RP_SEQ) $(TEST_PEER_SEQ) $(LOADER)
 	@echo "hXDP test programs built successfully in $(BUILD_DIR)/"
 	@echo "  $(TEST_HXDP_RP_SEQ) - hXDP BPF RP with sequence support (using system headers, hardware-accelerated compatible)"
 	@echo "  $(TEST_PEER_SEQ) - Performance test client with sequence tracking"
