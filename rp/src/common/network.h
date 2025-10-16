@@ -109,13 +109,6 @@ static inline int create_ipv6_raw_socket_client(int protocol, const char *group_
             close(sockfd);
             return -1;
         }
-
-        printf("Created IPv6 raw socket with protocol %d (16MB buffers, joined multicast %s)\n",
-               protocol, group_addr);
-    }
-    else
-    {
-        printf("Created IPv6 raw socket with protocol %d (16MB buffers, no multicast join)\n", protocol);
     }
 
     return sockfd;
