@@ -6,12 +6,6 @@
 #define MAX_ENTRIES_MESH 15
 #define IP_PORT 222
 
-#define XDP_ABORTED 0
-#define XDP_DROP 1
-#define XDP_PASS 2
-#define XDP_TX 3
-#define XDP_REDIRECT 4
-
 typedef struct {
     struct in6_addr ip;
     __u32 ifindex;

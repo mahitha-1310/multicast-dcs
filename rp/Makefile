@@ -15,8 +15,18 @@ LIBBPF_HEADERS = $(LIBBPF_DIR)/../include
 LIBBPF_UAPI = $(LIBBPF_DIR)/../include/uapi
 
 CC = clang
-BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra -I$(LIBBPF_HEADERS) -D__wsum=__u32
-HXDP_BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra -D__wsum=__u32 -fglobal-headers
+
+# Optional: specify kernel include path for systems with older headers
+# Usage: make hxdp KERNEL_INCLUDE=/path/to/linux-x.x.x/include
+ifdef KERNEL_INCLUDE
+KERNEL_INCLUDE_FLAGS = -I$(KERNEL_INCLUDE)
+HXDP_INCLUDE_FLAGS = -I$(LIBBPF_HEADERS) -I$(KERNEL_INCLUDE)/uapi -I$(KERNEL_INCLUDE)
+else
+HXDP_INCLUDE_FLAGS = -I$(LIBBPF_HEADERS)
+endif
+
+BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra $(KERNEL_INCLUDE_FLAGS) -I$(LIBBPF_HEADERS) -D__wsum=__u32
+HXDP_BPF_CFLAGS = -O2 -target bpf -g -Wall -Wextra $(HXDP_INCLUDE_FLAGS) -D__wsum=__u32
 CFLAGS = -Wall -Wextra -O2 -g -I$(LIBBPF_UAPI) -I$(LIBBPF_HEADERS) -I$(COMMON_DIR) -I$(INTERFACE_DIR)
 LDFLAGS = $(LIBBPF_INSTALL_DIR)/libbpf.a -lelf -lz
 

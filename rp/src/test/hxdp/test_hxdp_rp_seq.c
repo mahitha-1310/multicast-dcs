@@ -1,7 +1,6 @@
-#include <linux/bpf.h>
+#include <uapi/linux/bpf.h>
 #include <linux/if_ether.h>
 #include <linux/ipv6.h>
-#include <linux/types.h>
 #include <linux/pkt_cls.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_endian.h>
@@ -94,22 +93,6 @@ int test_rp_router(struct xdp_md *ctx)
         struct in6_addr temp_ip = ip6h->saddr;
         ip6h->saddr = ip6h->daddr;
         ip6h->daddr = temp_ip;
-
-        return bpf_redirect(ctx->ingress_ifindex, 0);
-    }
-
-    // Handle DATA_PLANE requests
-    if (msg->// Data plane fanout
-      goto data_plane;) {
-        // Create lookup key
-        ip_ifindex_t key;
-        key.ip = ip6h->saddr;
-        key.ifindex = ctx->ingress_ifindex;
-        key.join_time = 0; // Don't care for lookup
-
-        __u64 *peer = bpf_map_lookup_elem(&peer_list, &key);
-        if (!peer)
-            return XDP_DROP; // Not authorized
 
         return bpf_redirect(ctx->ingress_ifindex, 0);
     }
