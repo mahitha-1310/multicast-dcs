@@ -10,14 +10,27 @@
 ## Build
 
 ```sh
-make          # Userspace only (peer, rp_complete, rpa_complete)
-make xdp      # XDP eBPF variant (xdp_rp.o, xdp_rpa.o, rp, rpa, peer, loader)
-make tc       # TC eBPF variant (tc_rp.o, tc_rpa.o, rp, rpa, peer, loader)
-make hxdp     # hXDP variant (hxdp_rp.o, hxdp_rpa.o) - requires gloabl lib to be installed
-make all      # All components except hxdp
-make test     # Performance test components (test_peer, test_rp, test_xdp_rp.o, test_tc_rp.o)
-make clean    # Remove build artifacts
+make             # Userspace only (peer, rp_complete, rpa_complete)
+make xdp         # XDP eBPF variant (xdp_rp.o, xdp_rpa.o, rp, rpa, peer, loader)
+make tc          # TC eBPF variant (tc_rp.o, tc_rpa.o, rp, rpa, peer, loader)
+make hxdp        # hXDP variant (hxdp_rp.o, hxdp_rpa.o, loader, peer)
+make hxdp-test-seq # hXDP test variant with sequence tracking
+make all         # All components except hxdp
+make test-seq    # Performance test components with sequence tracking
+make clean       # Remove build artifacts
+make distclean   # Remove build artifacts and dependencies (libbpf)
 ```
+
+### Building hXDP on Systems with Older Kernel Headers
+
+For systems with older kernel headers (e.g., kernel 5.6), specify the kernel source path:
+
+```sh
+make hxdp KERNEL_INCLUDE=/path/to/linux-x.x.x/include
+make hxdp-test-seq KERNEL_INCLUDE=/path/to/linux-x.x.x/include
+```
+
+This allows hXDP programs to compile using kernel UAPI headers from a specific kernel version.
 
 ## Components
 

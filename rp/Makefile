@@ -242,8 +242,8 @@ help:
 	@echo "  userspace      - Build userspace-only components (peer, rp_complete, rpa_complete) [default]"
 	@echo "  xdp            - Build XDP components (xdp_rp.o, xdp_rpa.o, loader, peer, rp, rpa)"
 	@echo "  tc             - Build TC components (tc_rp.o, tc_rpa.o, loader, peer, rp, rpa)"
-	@echo "  hxdp           - Build hXDP production (hxdp_rp.o, hxdp_rpa.o, loader, peer) using system headers for eBPF"
-	@echo "  hxdp-test-seq  - Build hXDP test (test_hxdp_rp_seq.o, test_peer_seq, loader) using system headers for eBPF"
+	@echo "  hxdp           - Build hXDP production (hxdp_rp.o, hxdp_rpa.o, loader, peer)"
+	@echo "  hxdp-test-seq  - Build hXDP test (test_hxdp_rp_seq.o, test_peer_seq, loader)"
 	@echo "  all            - Build all non-hXDP components (userspace + xdp + tc)"
 	@echo "  test-seq       - Build sequence tracking test programs (XDP, TC, userspace variants)"
 	@echo "  dependencies   - Install project libbpf (v1.3.0)"
@@ -252,6 +252,10 @@ help:
 	@echo "  clean          - Remove build artifacts"
 	@echo "  distclean      - Remove all generated files including libbpf"
 	@echo "  help           - Show this help message"
+	@echo ""
+	@echo "Build options:"
+	@echo "  KERNEL_INCLUDE - Path to kernel headers for older systems (hXDP targets only)"
+	@echo "                   Example: make hxdp KERNEL_INCLUDE=/path/to/linux-x.x.x/include"
 
 # Prevent make from deleting intermediate files
 .PRECIOUS: $(BUILD_DIR)/%.o
