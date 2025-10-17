@@ -66,6 +66,29 @@ int test_rp_router(struct xdp_md *ctx)
     // Handle JOIN requests - test without map operations
     if (msg->state == JOIN)
     {
+        // Single timestamp call to avoid register conflicts
+        __u64 ts = bpf_ktime_get_ns();
+
+        // Create lookup key
+        ip_ifindex_t key;
+        key.ip = ip6h->saddr;
+        key.ifindex = ctx->ingress_ifindex;
+        key.join_time = ts;
+
+        // EXPENSIVE OP 1: Always do map lookup (simulate search work)
+        __u64 *existing_ts = bpf_map_lookup_elem(&peer_list, &key);
+        (void)existing_ts; // Suppress unused variable warning
+
+        // EXPENSIVE OP 2: Always update/add peer (no early exit for duplicates)
+        bpf_map_update_elem(&peer_list, &key, &ts, BPF_ANY);
+
+        // Always send JOIN_ACK for consistent testing
+        msg->state = JOIN_ACK;
+
+        // Swap MAC and IP addresses
+        swap_src_dst_mac(data);
+        swap_src_dst_ipv6(ip6h);
+
         return XDP_DROP;
     }
 
