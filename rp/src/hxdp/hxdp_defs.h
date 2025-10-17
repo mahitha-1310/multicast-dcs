@@ -38,4 +38,40 @@ typedef struct {
     unsigned char data[];
 } mcds_i;
 
+static void swap_src_dst_mac(void *data)
+{
+	unsigned short *p = data;
+	unsigned short dst[3];
+
+	dst[0] = p[0];
+	dst[1] = p[1];
+	dst[2] = p[2];
+	p[0] = p[3];
+	p[1] = p[4];
+	p[2] = p[5];
+	p[3] = dst[0];
+	p[4] = dst[1];
+	p[5] = dst[2];
+}
+
+static void swap_src_dst_ipv6(struct ipv6hdr *ip6h)
+{
+	__u32 *saddr = (__u32 *)&ip6h->saddr;
+	__u32 *daddr = (__u32 *)&ip6h->daddr;
+	__u32 temp[4];
+
+	temp[0] = saddr[0];
+	temp[1] = saddr[1];
+	temp[2] = saddr[2];
+	temp[3] = saddr[3];
+	saddr[0] = daddr[0];
+	saddr[1] = daddr[1];
+	saddr[2] = daddr[2];
+	saddr[3] = daddr[3];
+	daddr[0] = temp[0];
+	daddr[1] = temp[1];
+	daddr[2] = temp[2];
+	daddr[3] = temp[3];
+}
+
 #endif

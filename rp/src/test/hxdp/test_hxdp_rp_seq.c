@@ -6,21 +6,24 @@
 #include <bpf/bpf_endian.h>
 #include "../../hxdp/hxdp_defs.h"
 
-typedef struct {
+typedef struct
+{
     MCDS_T state;
     __u32 sequence;
     __u64 timestamp;
 } mcds_test;
 
 // BPF maps
-struct {
+struct
+{
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, MAX_ENTRIES);
     __type(key, ip_ifindex_t);
     __type(value, __u64);
 } peer_list SEC(".maps");
 
-struct {
+struct
+{
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, MAX_IFACES);
     __type(key, __u32);
@@ -62,7 +65,8 @@ int test_rp_router(struct xdp_md *ctx)
     mcds_test *msg = msg_start;
 
     // Handle JOIN requests - WORST-CASE TESTING VERSION
-    if (msg->state == JOIN) {
+    if (msg->state == JOIN)
+    {
         // Single timestamp call to avoid register conflicts
         __u64 ts = bpf_ktime_get_ns();
 
@@ -83,22 +87,15 @@ int test_rp_router(struct xdp_md *ctx)
         msg->state = JOIN_ACK;
         msg->timestamp = ts;
 
-        // Swap MAC addresses
-        unsigned char temp_mac[6];
-        __builtin_memcpy(temp_mac, eth->h_dest, 6);
-        __builtin_memcpy(eth->h_dest, eth->h_source, 6);
-        __builtin_memcpy(eth->h_source, temp_mac, 6);
+        // Swap MAC and IP addresses
+        swap_src_dst_mac(data);
+        swap_src_dst_ipv6(ip6h);
 
-        // Swap IP addresses
-        struct in6_addr temp_ip = ip6h->saddr;
-        ip6h->saddr = ip6h->daddr;
-        ip6h->daddr = temp_ip;
-
-        return bpf_redirect(ctx->ingress_ifindex, 0);
+        return XDP_DROP;
     }
 
     // Default: drop unknown messages
-    return XDP_DROP;
+    return XDP_PASS;
 }
 
 char _license[] SEC("license") = "GPL";

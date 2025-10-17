@@ -71,32 +71,18 @@ int rp_router(struct xdp_md *ctx)
             // Success - send JOIN_ACK
             msg->state = JOIN_ACK;
 
-            // Swap MAC addresses
-            unsigned char temp_mac[6];
-            __builtin_memcpy(temp_mac, eth->h_dest, 6);
-            __builtin_memcpy(eth->h_dest, eth->h_source, 6);
-            __builtin_memcpy(eth->h_source, temp_mac, 6);
-
-            // Swap IP addresses
-            struct in6_addr temp_ip = ip6h->saddr;
-            ip6h->saddr = ip6h->daddr;
-            ip6h->daddr = temp_ip;
+            // Swap MAC and IP addresses
+            swap_src_dst_mac(data);
+            swap_src_dst_ipv6(ip6h);
 
             return bpf_redirect(ctx->ingress_ifindex, 0);
         } else {
             // Failed - send JOIN_DENIED
             msg->state = JOIN_DENIED;
 
-            // Swap MAC addresses
-            unsigned char temp_mac[6];
-            __builtin_memcpy(temp_mac, eth->h_dest, 6);
-            __builtin_memcpy(eth->h_dest, eth->h_source, 6);
-            __builtin_memcpy(eth->h_source, temp_mac, 6);
-
-            // Swap IP addresses
-            struct in6_addr temp_ip = ip6h->saddr;
-            ip6h->saddr = ip6h->daddr;
-            ip6h->daddr = temp_ip;
+            // Swap MAC and IP addresses
+            swap_src_dst_mac(data);
+            swap_src_dst_ipv6(ip6h);
 
             return bpf_redirect(ctx->ingress_ifindex, 0);
         }
@@ -119,16 +105,9 @@ int rp_router(struct xdp_md *ctx)
             msg->state = LEAVE_FAIL;
         }
 
-        // Swap MAC addresses
-        unsigned char temp_mac[6];
-        __builtin_memcpy(temp_mac, eth->h_dest, 6);
-        __builtin_memcpy(eth->h_dest, eth->h_source, 6);
-        __builtin_memcpy(eth->h_source, temp_mac, 6);
-
-        // Swap IP addresses
-        struct in6_addr temp_ip = ip6h->saddr;
-        ip6h->saddr = ip6h->daddr;
-        ip6h->daddr = temp_ip;
+        // Swap MAC and IP addresses
+        swap_src_dst_mac(data);
+        swap_src_dst_ipv6(ip6h);
 
         return bpf_redirect(ctx->ingress_ifindex, 0);
     }
