@@ -60,7 +60,7 @@ typedef struct
   advanced_statistics_t *advanced_stats;
 } recv_thread_seq_data_t;
 
-int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int no_file_output, advanced_statistics_t *out_stats, double *out_success_rate);
+int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int no_file_output, advanced_statistics_t *out_stats, double *out_success_rate, const char *interface);
 void *send_thread_seq(void *arg);
 void *recv_thread_seq(void *arg);
 
@@ -181,7 +181,7 @@ int main(int argc, char *argv[])
 
         double success_rate;
         int result = run_test_seq(num_joins, config.rp_addr, temp_file,
-                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats, &success_rate); // Suppress individual results
+                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats, &success_rate, config.interface); // Suppress individual results
 
         if (result != EXIT_SUCCESS)
         {
@@ -271,7 +271,7 @@ int main(int argc, char *argv[])
         printf("=== Repetition %d/%d ===\n", rep + 1, config.repetitions);
 
         int result = run_test_seq(config.num_joins, config.rp_addr, output_file,
-                                  config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL, NULL); // Show console output for single tests
+                                  config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL, NULL, config.interface); // Show console output for single tests
 
         if (result != EXIT_SUCCESS)
         {
@@ -289,7 +289,7 @@ int main(int argc, char *argv[])
     else
     {
       int result = run_test_seq(config.num_joins, config.rp_addr, output_file,
-                                config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL, NULL); // Show console output for single tests
+                                config.test_type, config.delay_ms, config.baseline_rtt, 0, NULL, NULL, config.interface); // Show console output for single tests
       if (output_file) fclose(output_file);
       return result;
     }
@@ -359,7 +359,7 @@ int main(int argc, char *argv[])
 
         double success_rate;
         int result = run_test_seq(TEST_SUITE_SIZES[i], config.rp_addr, NULL,
-                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats, &success_rate); // Suppress individual results, no temp file
+                                  config.test_type, config.delay_ms, config.baseline_rtt, 1, &rep_stats, &success_rate, config.interface); // Suppress individual results, no temp file
         if (result != EXIT_SUCCESS)
         {
           fprintf(stderr, "Test failed with %d JOIN messages\n", TEST_SUITE_SIZES[i]);
@@ -425,7 +425,7 @@ int main(int argc, char *argv[])
   }
 }
 
-int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int suppress_console_output, advanced_statistics_t *out_stats, double *out_success_rate)
+int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const char *test_type, int delay_ms, uint64_t baseline_rtt, int suppress_console_output, advanced_statistics_t *out_stats, double *out_success_rate, const char *interface)
 {
   struct sockaddr_in6 dest_addr;
   int sockfd;
@@ -435,6 +435,17 @@ int run_test_seq(int num_joins, const char *rp_addr, FILE *results_file, const c
   if (sockfd < 0)
   {
     return EXIT_FAILURE;
+  }
+
+  // Bind to specific interface if specified
+  if (interface)
+  {
+    if (setsockopt(sockfd, SOL_SOCKET, SO_BINDTODEVICE, interface, strlen(interface)) < 0)
+    {
+      perror("Failed to bind to interface");
+      close(sockfd);
+      return EXIT_FAILURE;
+    }
   }
 
   // Setup destination address

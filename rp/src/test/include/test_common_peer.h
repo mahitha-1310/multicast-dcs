@@ -34,6 +34,7 @@ typedef struct
     int use_list_mode;
     int inter_test_delay;
     int inter_rep_delay;
+    const char *interface;
 } test_config_t;
 
 typedef struct
@@ -114,6 +115,7 @@ static inline void print_usage_base(const char *program_name)
     printf("Usage: %s [OPTIONS]\n", program_name);
     printf("\nOptions:\n");
     printf("  --config FILE          Configuration file path (required)\n");
+    printf("  --interface IFACE      Network interface to bind to (e.g., eth0)\n");
     printf("  --num-joins N          Number of JOIN messages to send (default: run test suite)\n");
     printf("  --joins-list LIST      Comma-separated list of join counts (e.g., \"10,1000,10000\")\n");
     printf("  --repetitions N        Number of repetitions for statistical consistency (default: 1)\n");
@@ -126,10 +128,10 @@ static inline void print_usage_base(const char *program_name)
     printf("  --help                Show this help message\n");
     printf("\nExamples:\n");
     printf("  %s --config peer.conf --test-type XDP --delay 2\n", program_name);
-    printf("  %s --config peer.conf --num-joins 1000 --test-type TC\n", program_name);
+    printf("  %s --config peer.conf --interface eth0 --num-joins 1000\n", program_name);
     printf("  %s --config peer.conf --joins-list \"10,1000,10000\" --repetitions 10\n", program_name);
     printf("  %s --config peer.conf --joins-list \"100000\" --repetitions 5 --no-file\n", program_name);
-    printf("  %s --config peer.conf --test-type XDP --baseline-rtt 1500000\n", program_name);
+    printf("  %s --config peer.conf --test-type XDP --baseline-rtt 1500000 --interface eth1\n", program_name);
 }
 
 // Common argument parsing
@@ -147,9 +149,11 @@ static inline int parse_args_common(int argc, char *argv[], test_config_t *confi
     config->use_list_mode = 0;
     config->inter_test_delay = INTER_TEST_DELAY;
     config->inter_rep_delay = 1;
+    config->interface = NULL;
 
     static struct option long_options[] = {
         {"config", required_argument, 0, 'c'},
+        {"interface", required_argument, 0, 'i'},
         {"num-joins", required_argument, 0, 'n'},
         {"joins-list", required_argument, 0, 'l'},
         {"repetitions", required_argument, 0, 'r'},
@@ -165,12 +169,15 @@ static inline int parse_args_common(int argc, char *argv[], test_config_t *confi
     int opt;
     int option_index = 0;
 
-    while ((opt = getopt_long(argc, argv, "c:n:l:r:t:d:b:T:R:fh", long_options, &option_index)) != -1)
+    while ((opt = getopt_long(argc, argv, "c:i:n:l:r:t:d:b:T:R:fh", long_options, &option_index)) != -1)
     {
         switch (opt)
         {
         case 'c':
             config->config_file = optarg;
+            break;
+        case 'i':
+            config->interface = optarg;
             break;
         case 'n':
             config->num_joins = atoi(optarg);
@@ -272,6 +279,7 @@ static inline void print_config_common(const test_config_t *config, const char *
     printf("Performance Test Configuration%s:\n", variant);
     printf("  Config file: %s\n", config->config_file);
     printf("  RP Address: %s\n", config->rp_addr);
+    printf("  Interface: %s\n", config->interface ? config->interface : "auto");
     printf("  Test type: %s\n", config->test_type);
     printf("  Delay between requests: %d ms\n", config->delay_ms);
     printf("  Baseline RTT: %lu ns\n", config->baseline_rtt);
