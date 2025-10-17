@@ -10,7 +10,6 @@ typedef struct
 {
     MCDS_T state;
     __u32 sequence;
-    __u64 timestamp;
 } mcds_test;
 
 // BPF maps
@@ -85,7 +84,6 @@ int test_rp_router(struct xdp_md *ctx)
 
         // Always send JOIN_ACK for consistent testing
         msg->state = JOIN_ACK;
-        msg->timestamp = ts;
 
         // Swap MAC and IP addresses
         swap_src_dst_mac(data);
