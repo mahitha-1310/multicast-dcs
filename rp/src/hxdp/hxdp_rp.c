@@ -57,14 +57,16 @@ int rp_router(struct xdp_md *ctx)
 
     // Handle JOIN requests
     if (msg->state == JOIN) {
+        // Get timestamp once
+        __u64 ts = bpf_ktime_get_ns();
+
         // Create lookup key
         ip_ifindex_t key;
         key.ip = ip6h->saddr;
         key.ifindex = ctx->ingress_ifindex;
-        key.join_time = bpf_ktime_get_ns();
+        key.join_time = ts;
 
         // Try to add to peer list
-        __u64 ts = bpf_ktime_get_ns();
         int ret = bpf_map_update_elem(&peer_list, &key, &ts, BPF_NOEXIST);
 
         if (ret == 0) {
