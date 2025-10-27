@@ -21,6 +21,16 @@ make clean       # Remove build artifacts
 make distclean   # Remove build artifacts and dependencies (libbpf)
 ```
 
+If the libbpf built won't build, then do the following:
+
+```sh
+git clone --depth=1 --branch v1.3.0 https://github.com/libbpf/libbpf.git
+cd libbpf/src && make && make install_headers PREFIX=../
+cd ../../
+```
+
+then build again
+
 ### Building hXDP on Systems with Older Kernel Headers
 
 For systems with older kernel headers (e.g., kernel 5.6), specify the kernel source path:
