@@ -1,0 +1,129 @@
+=== ENHANCED PERFORMANCE TEST RESULTS ===
+Test Date: 2025-09-28 13:51:48
+RP Address: fd12:3456:789a:1::3
+Test Type: XDP
+Delay between requests: 0 ms
+Repetitions per test: 100
+Test Sizes: 10, 100, 1000, 10000, 100000, 1000000
+
+--- Test with 10 JOIN messages (100 repetitions) ---
+
+=== Aggregated Results Across 100 Repetitions (10 JOIN messages) ===
+Successful repetitions: 100/100
+
+--- Cross-Repetition Averages ---
+Average of means: 243,575.46 ns
+Average of medians: 243851.79 ns
+Average of 95th percentiles: 298564.00 ns
+Average of minimums: 185321.95 ns
+Average of maximums: 327713.07 ns
+Average success rate: 100.00%
+
+--- Cross-Repetition Range ---
+Absolute minimum RTT: 66916 ns
+Absolute maximum RTT: 876554 ns
+
+--- Consistency Metrics ---
+Std deviation of means: 80017.42 ns
+Consistency score (CV): 0.3285
+--- Test with 100 JOIN messages (100 repetitions) ---
+
+=== Aggregated Results Across 100 Repetitions (100 JOIN messages) ===
+Successful repetitions: 100/100
+
+--- Cross-Repetition Averages ---
+Average of means: 872936.58 ns
+Average of medians: 873074.11 ns
+Average of 95th percentiles: 1140293.46 ns
+Average of minimums: 599440.40 ns
+Average of maximums: 1222212.10 ns
+Average success rate: 94.91%
+
+--- Cross-Repetition Range ---
+Absolute minimum RTT: 67516 ns
+Absolute maximum RTT: 3900554 ns
+
+--- Consistency Metrics ---
+Std deviation of means: 536388.75 ns
+Consistency score (CV): 0.6145
+--- Test with 1000 JOIN messages (100 repetitions) ---
+
+=== Aggregated Results Across 100 Repetitions (1000 JOIN messages) ===
+Successful repetitions: 100/100
+
+--- Cross-Repetition Averages ---
+Average of means: 3879380.92 ns
+Average of medians: 3830684.45 ns
+Average of 95th percentiles: 5730373.83 ns
+Average of minimums: 1519463.66 ns
+Average of maximums: 6321704.84 ns
+Average success rate: 88.45%
+
+--- Cross-Repetition Range ---
+Absolute minimum RTT: 57876 ns
+Absolute maximum RTT: 17562871 ns
+
+--- Consistency Metrics ---
+Std deviation of means: 4075461.93 ns
+Consistency score (CV): 1.0505
+--- Test with 10000 JOIN messages (100 repetitions) ---
+
+=== Aggregated Results Across 100 Repetitions (10000 JOIN messages) ===
+Successful repetitions: 100/100
+
+--- Cross-Repetition Averages ---
+Average of means: 14396290.13 ns
+Average of medians: 13880513.40 ns
+Average of 95th percentiles: 27142703.88 ns
+Average of minimums: 944785.63 ns
+Average of maximums: 29553205.36 ns
+Average success rate: 59.38%
+
+--- Cross-Repetition Range ---
+Absolute minimum RTT: 56197 ns
+Absolute maximum RTT: 73277204 ns
+
+--- Consistency Metrics ---
+Std deviation of means: 15682520.95 ns
+Consistency score (CV): 1.0893
+--- Test with 100000 JOIN messages (100 repetitions) ---
+
+=== Aggregated Results Across 100 Repetitions (100000 JOIN messages) ===
+Successful repetitions: 100/100
+
+--- Cross-Repetition Averages ---
+Average of means: 5780299.17 ns
+Average of medians: 3724417.76 ns
+Average of 95th percentiles: 17571200.90 ns
+Average of minimums: 106115.24 ns
+Average of maximums: 51152574.39 ns
+Average success rate: 76.57%
+
+--- Cross-Repetition Range ---
+Absolute minimum RTT: 55717 ns
+Absolute maximum RTT: 158377623 ns
+
+--- Consistency Metrics ---
+Std deviation of means: 11419993.33 ns
+Consistency score (CV): 1.9757
+--- Test with 1000000 JOIN messages (100 repetitions) ---
+
+=== Aggregated Results Across 100 Repetitions (1000000 JOIN messages) ===
+Successful repetitions: 100/100
+
+--- Cross-Repetition Averages ---
+Average of means: 1100609.73 ns
+Average of medians: 204811.21 ns
+Average of 95th percentiles: 3707787.89 ns
+Average of minimums: 57540.55 ns
+Average of maximums: 77295925.01 ns
+Average success rate: 92.84%
+
+--- Cross-Repetition Range ---
+Absolute minimum RTT: 55197 ns
+Absolute maximum RTT: 207917855 ns
+
+--- Consistency Metrics ---
+Std deviation of means: 514781.31 ns
+Consistency score (CV): 0.4677
+=== ALL TESTS COMPLETED SUCCESSFULLY ===

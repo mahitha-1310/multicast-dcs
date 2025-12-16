@@ -1,0 +1,75 @@
+=== ENHANCED PERFORMANCE TEST RESULTS ===
+Test Date: 2025-09-28 16:07:18
+RP Address: fd12:3456:789a:1::1
+Test Type: XDP
+Delay between requests: 0 ms
+Repetitions per test: 100
+Test Sizes: 10, 100, 1000, 10000, 100000, 1000000
+
+--- Test with 10 JOIN messages (100 repetitions) ---
+
+=== Aggregated Results Across 100 Repetitions (10 JOIN messages) ===
+Successful repetitions: 100/100
+
+--- Cross-Repetition Averages ---
+Average of means: 431221.70 ns
+Average of medians: 424456.17 ns
+Average of 95th percentiles: 476318.68 ns
+Average of minimums: 390868.87 ns
+Average of maximums: 483475.39 ns
+Average success rate: 100.00%
+
+--- Cross-Repetition Range ---
+Absolute minimum RTT: 270656 ns
+Absolute maximum RTT: 718577 ns
+
+--- Consistency Metrics ---
+Std deviation of means: 71339.97 ns
+Consistency score (CV): 0.1654
+--- Test with 100 JOIN messages (100 repetitions) ---
+
+=== Aggregated Results Across 100 Repetitions (100 JOIN messages) ===
+Successful repetitions: 100/100
+
+--- Cross-Repetition Averages ---
+Average of means: 1660928.25 ns
+Average of medians: 1627980.57 ns
+Average of 95th percentiles: 2133873.12 ns
+Average of minimums: 1140757.87 ns
+Average of maximums: 2175085.73 ns
+Average success rate: 99.85%
+
+--- Cross-Repetition Range ---
+Absolute minimum RTT: 322093 ns
+Absolute maximum RTT: 3547237 ns
+
+--- Consistency Metrics ---
+Std deviation of means: 345772.08 ns
+Consistency score (CV): 0.2082
+--- Test with 1000 JOIN messages (100 repetitions) ---
+
+=== Aggregated Results Across 2 Repetitions (1000 JOIN messages) ===
+Successful repetitions: 2/2
+
+--- Cross-Repetition Averages ---
+Average of means: 9845234.33 ns
+Average of medians: 10303671.00 ns
+Average of 95th percentiles: 10950804.50 ns
+Average of minimums: 1871876.50 ns
+Average of maximums: 11001075.50 ns
+Average success rate: 49.75%
+
+--- Cross-Repetition Range ---
+Absolute minimum RTT: 1745408 ns
+Absolute maximum RTT: 12674810 ns
+
+--- Consistency Metrics ---
+Std deviation of means: 1788862.58 ns
+Consistency score (CV): 0.1817
+--- Test with 10000 JOIN messages (100 repetitions) ---
+Failed to calculate cross-repetition statistics
+--- Test with 100000 JOIN messages (100 repetitions) ---
+Failed to calculate cross-repetition statistics
+--- Test with 1000000 JOIN messages (100 repetitions) ---
+Failed to calculate cross-repetition statistics
+=== ALL TESTS COMPLETED SUCCESSFULLY ===
