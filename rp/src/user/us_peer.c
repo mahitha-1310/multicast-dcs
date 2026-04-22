@@ -17,6 +17,8 @@
 int main(int argc, char *argv[])
 {
   int sockfd;
+  int joined = 0;
+  int join_requested = 0;
 
   if (argc < 2)
   {
@@ -27,6 +29,7 @@ int main(int argc, char *argv[])
   const char *config_file = argv[1];
   const char *rp_addr = get_value_from_config(config_file, "RP_ADDRESS");
   const char *rp_group_addr = get_value_from_config(config_file, "RP_GROUP_ADDRESS");
+  const char *peer_addr = get_value_from_config(config_file, "PEER_ADDRESS");
 
   if (!rp_addr || !rp_group_addr)
   {
@@ -39,6 +42,20 @@ int main(int argc, char *argv[])
   if (sockfd < 0)
   {
     return EXIT_FAILURE;
+  }
+
+  if (peer_addr)
+  {
+    if (bind_ipv6_raw_socket(sockfd, peer_addr) < 0)
+    {
+      close(sockfd);
+      return EXIT_FAILURE;
+    }
+    printf("PEER_ADDRESS: %s\n", peer_addr);
+  }
+  else
+  {
+    printf("PEER_ADDRESS not set. Multiple local peers may share identity.\n");
   }
 
   struct sockaddr_in6 dest = {0};
@@ -81,15 +98,31 @@ int main(int argc, char *argv[])
         }
         else if (c == 'j')
         {
+          join_requested = 1;
           send_mcds_message(sockfd, &dest, JOIN, rp_addr, 1);
         }
         else if (c == 'l')
         {
+          joined = 0;
+          join_requested = 0;
           send_mcds_message(sockfd, &dest, LEAVE, rp_addr, 1);
         }
         else if (c == 'k')
         {
           send_mcds_message(sockfd, &dest, KEEP_ALIVE_ACK, rp_addr, 1);
+        }
+        else
+        {
+          if (!joined)
+          {
+            printf("Not joined yet. Press 'j' first.\n");
+          }
+          else
+          {
+            unsigned char payload[1];
+            payload[0] = (unsigned char)c;
+            send_data_plane_message(sockfd, &dest, payload, sizeof(payload), rp_addr, 1);
+          }
         }
       }
     }
@@ -100,9 +133,47 @@ int main(int argc, char *argv[])
       char src_ip[INET6_ADDRSTRLEN];
       mcds_i *msg = NULL;
 
-      if (recv_mcds_message(sockfd, &msg, &src_addr, src_ip, sizeof(src_ip), 1) == 0)
+      if (recv_mcds_message(sockfd, &msg, &src_addr, src_ip, sizeof(src_ip), 0) > 0)
       {
-        printf("Received packet from [%s]: state=%d\n", src_ip, msg->state);
+        if (strcmp(src_ip, rp_addr) != 0)
+        {
+          continue;
+        }
+
+        if (msg->state >= JOIN && msg->state <= ERROR)
+        {
+          if (msg->state == JOIN_ACK)
+          {
+            if (join_requested)
+            {
+              joined = 1;
+              join_requested = 0;
+              printf("JOIN_ACK received from RP. Peer is now joined.\n");
+            }
+            else
+            {
+              printf("Ignoring unsolicited JOIN_ACK.\n");
+            }
+          }
+          else if (msg->state == JOIN || msg->state == KEEP_ALIVE)
+          {
+            // Ignore ambient control traffic not meant for this peer instance.
+            continue;
+          }
+          else if (msg->state == LEAVE_ACK)
+          {
+            joined = 0;
+            printf("LEAVE_ACK received from RP. Peer is now left.\n");
+          }
+          else
+          {
+            printf("Control packet from RP: state=%d\n", msg->state);
+          }
+        }
+        else
+        {
+          printf("Data packet from RP: %u bytes\n", msg->data_length);
+        }
       }
     }
   }

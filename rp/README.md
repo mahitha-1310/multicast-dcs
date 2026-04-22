@@ -62,17 +62,35 @@ This allows hXDP programs to compile using kernel UAPI headers from a specific k
 
 ### Peer Configuration (`peer.conf`)
 ```
-RP_GROUP_ADDRESS=ff15::1    # Multicast address for peer group
+PEER_ADDRESS=2001:db8::101  # Local unicast address this peer binds to (recommended)
+RP_ADDRESS=2001:db8::10     # Unicast address of the RP this peer joins
+RP_GROUP_ADDRESS=ff15::1    # Multicast address for the RP peer group
 ```
+
+`PEER_ADDRESS` is strongly recommended when running multiple peers on the same host.
+Each peer process should use a unique `PEER_ADDRESS` so JOIN/LEAVE/data forwarding can
+be tracked per peer instance without identity collisions.
 
 ### RP Configuration (`rp.conf`)
 ```
+RP_ADDRESS=2001:db8::10        # Local unicast address this RP instance binds to
 RP_GROUP_ADDRESS=ff15::1    # Multicast address for local peers
 RPA_ADDRESS=2001:db8::1     # Unicast address of RPA (optional for mesh)
 MESH_ADDRESS=ff15::2        # Multicast address for RP mesh (optional)
 ```
-- **Standalone mode**: Only `RP_GROUP_ADDRESS` (no mesh)
+- **Standalone mode**: `RP_ADDRESS` + `RP_GROUP_ADDRESS` (no mesh)
 - **Mesh mode**: All three addresses (connects to RPA via mesh)
+
+`RP_ADDRESS` is required when running more than one RP process. Each RP must use a unique
+`RP_ADDRESS` and normally a distinct `RP_GROUP_ADDRESS` to keep peer domains isolated.
+Peers should use the matching `RP_ADDRESS`/`RP_GROUP_ADDRESS` pair for exactly one RP.
+
+### Multi-RP Isolation Model
+- Each peer joins exactly one RP by using one `RP_ADDRESS` and one `RP_GROUP_ADDRESS`.
+- Peers do not exchange traffic directly; RP forwards peer data on its own peer group.
+- Multiple RPs can run concurrently with independent peer tables as long as each RP uses
+  a different `RP_ADDRESS` (socket bind isolation).
+- Peers on different RP groups do not communicate unless inter-RP forwarding is explicitly added.
 
 ### RPA Configuration (`rpa.conf`)
 ```
@@ -96,6 +114,28 @@ TC_DIRECTION=ingress                  # TC: ingress/egress (optional, default: i
 sudo ./build/rp_complete rp.conf
 sudo ./build/rpa_complete rpa.conf
 ./build/peer peer.conf
+```
+
+Example with two independent RPs:
+```sh
+sudo ./build/rp_complete rp1.conf
+sudo ./build/rp_complete rp2.conf
+
+# Peers attached to RP1 domain (same RP, different peer identities)
+sudo ./build/peer peer_rp1_p1.conf
+sudo ./build/peer peer_rp1_p2.conf
+
+# Peers attached to RP2 domain (same RP, different peer identities)
+sudo ./build/peer peer_rp2_p1.conf
+sudo ./build/peer peer_rp2_p2.conf
+```
+
+Validation flow:
+```sh
+# In each peer terminal
+# 1) press j to JOIN
+# 2) press any key except j/l/k/q to send data-plane payload
+# 3) press l to LEAVE, q to quit
 ```
 
 ### XDP eBPF

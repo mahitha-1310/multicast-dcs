@@ -61,17 +61,18 @@ int main(int argc, char *argv[])
   }
 
   const char *config_file = argv[1];
+  const char *rp_address = get_value_from_config(config_file, "RP_ADDRESS");
   const char *rp_group_addr = get_value_from_config(config_file, "RP_GROUP_ADDRESS");
   const char *rpa_address = get_value_from_config(config_file, "RPA_ADDRESS");
   const char *mesh_address = get_value_from_config(config_file, "MESH_ADDRESS");
 
-  if (!rp_group_addr)
+  if (!rp_address || !rp_group_addr)
   {
-    fprintf(stderr, "Failed to parse RP_GROUP_ADDRESS from config\n");
+    fprintf(stderr, "Failed to parse RP_ADDRESS or RP_GROUP_ADDRESS from config\n");
     return EXIT_FAILURE;
   }
 
-  printf("Config parsed successfully\nRP_GROUP_ADDRESS: %s\n", rp_group_addr);
+  printf("Config parsed successfully\nRP_ADDRESS: %s\nRP_GROUP_ADDRESS: %s\n", rp_address, rp_group_addr);
 
   if (rpa_address && mesh_address)
   {
@@ -94,7 +95,7 @@ int main(int argc, char *argv[])
 
   printf("IP_PORT: %d\n", IP_PORT);
 
-  global_sockfd = create_ipv6_raw_socket(IP_PORT);
+  global_sockfd = create_ipv6_raw_socket_bound(IP_PORT, rp_address);
   if (global_sockfd < 0)
   {
     return EXIT_FAILURE;

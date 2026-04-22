@@ -60,6 +60,40 @@ static void print_status()
   printf("======================\n\n");
 }
 
+static int fanout_local_unicast_excluding_sender(mcds_i *msg, const struct sockaddr_in6 *src_addr)
+{
+  if (!msg || !src_addr)
+  {
+    return -1;
+  }
+
+  int sent_count = 0;
+  for (int i = 0; i < peer_count; i++)
+  {
+    if (memcmp(&peers[i].ip, &src_addr->sin6_addr, sizeof(struct in6_addr)) == 0 &&
+        peers[i].ifindex == src_addr->sin6_scope_id)
+    {
+      continue;
+    }
+
+    struct sockaddr_in6 peer_dest = {0};
+    peer_dest.sin6_family = AF_INET6;
+    peer_dest.sin6_addr = peers[i].ip;
+    peer_dest.sin6_scope_id = peers[i].ifindex;
+
+    if (send_data_plane_message(global_sockfd, &peer_dest, msg->data, msg->data_length, "peer", 0) == 0)
+    {
+      sent_count++;
+    }
+  }
+
+  if (sent_count > 0)
+  {
+    printf("Data plane forwarded to %d local peers (excluding sender)\n", sent_count);
+  }
+  return sent_count;
+}
+
 int main(int argc, char *argv[])
 {
 
@@ -70,17 +104,18 @@ int main(int argc, char *argv[])
   }
 
   const char *config_file = argv[1];
+  const char *rp_address = get_value_from_config(config_file, "RP_ADDRESS");
   const char *rp_group_addr = get_value_from_config(config_file, "RP_GROUP_ADDRESS");
   const char *rpa_address = get_value_from_config(config_file, "RPA_ADDRESS");
   const char *mesh_address = get_value_from_config(config_file, "MESH_ADDRESS");
 
-  if (!rp_group_addr)
+  if (!rp_address || !rp_group_addr)
   {
-    fprintf(stderr, "Failed to parse RP_GROUP_ADDRESS from config\n");
+    fprintf(stderr, "Failed to parse RP_ADDRESS or RP_GROUP_ADDRESS from config\n");
     return EXIT_FAILURE;
   }
 
-  printf("Config parsed successfully\nRP_GROUP_ADDRESS: %s\n", rp_group_addr);
+  printf("Config parsed successfully\nRP_ADDRESS: %s\nRP_GROUP_ADDRESS: %s\n", rp_address, rp_group_addr);
 
   if (rpa_address && mesh_address)
   {
@@ -98,7 +133,7 @@ int main(int argc, char *argv[])
 
   printf("IP_PORT: %d\n", IP_PORT);
 
-  global_sockfd = create_ipv6_raw_socket(IP_PORT);
+  global_sockfd = create_ipv6_raw_socket_bound(IP_PORT, rp_address);
   if (global_sockfd < 0)
   {
     return EXIT_FAILURE;
@@ -183,18 +218,20 @@ int main(int argc, char *argv[])
 
       if (peer_idx >= 0)
       {
-        // Data from authorized peer - fanout to local peers
-        fanout_data_plane_multiinterface(global_sockfd, msg, rp_group_addr,
-                                         interface_counters, &iface_count,
-                                         sizeof(peer_iface_counter_t), 1);
+        // Data from authorized peer - forward locally but never back to sender.
+        fanout_local_unicast_excluding_sender(msg, &src_addr);
 
-        // Also send unicast to RPA if joined mesh
-        if (joined_mesh && rpa_address)
+        // Propagate peer-originated data into mesh multicast once.
+        if (joined_mesh && mesh_address)
         {
-          // Set upstream interface for sending to RPA
-          rpa_addr.sin6_scope_id = upstream_interface;
-          send_data_plane_message(global_sockfd, &rpa_addr, msg->data,
-                                  msg->data_length, "RPA", 1);
+          struct sockaddr_in6 mesh_dest = {0};
+          mesh_dest.sin6_family = AF_INET6;
+          if (parse_ipv6_address(mesh_address, &mesh_dest) == 0)
+          {
+            mesh_dest.sin6_scope_id = upstream_interface;
+            send_data_plane_message(global_sockfd, &mesh_dest, msg->data,
+                                    msg->data_length, "MESH_ADDRESS", 1);
+          }
         }
       }
       else if (joined_mesh)
@@ -202,11 +239,9 @@ int main(int argc, char *argv[])
         // Verify data is from MESH_ADDRESS on upstream_interface
         if (ifindex == upstream_interface)
         {
-          printf("Mesh data plane received from %s on upstream interface %d - fanout to local peers\n",
+          printf("Mesh data plane received from %s on upstream interface %d - local forward only\n",
                  src_ip, upstream_interface);
-          fanout_data_plane_multiinterface(global_sockfd, msg, rp_group_addr,
-                                           interface_counters, &iface_count,
-                                           sizeof(peer_iface_counter_t), 1);
+          fanout_local_unicast_excluding_sender(msg, &src_addr);
         }
         else
         {

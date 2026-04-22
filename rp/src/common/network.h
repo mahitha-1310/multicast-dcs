@@ -44,6 +44,47 @@ static inline int create_ipv6_raw_socket(int protocol)
     return sockfd;
 }
 
+static inline int bind_ipv6_raw_socket(int sockfd, const char *local_addr)
+{
+    if (!local_addr)
+    {
+        return 0;
+    }
+
+    struct sockaddr_in6 local = {0};
+    local.sin6_family = AF_INET6;
+    if (inet_pton(AF_INET6, local_addr, &local.sin6_addr) != 1)
+    {
+        fprintf(stderr, "Invalid IPv6 bind address: %s\n", local_addr);
+        return -1;
+    }
+
+    if (bind(sockfd, (const struct sockaddr *)&local, sizeof(local)) < 0)
+    {
+        if (errno == EADDRNOTAVAIL)
+        {
+            char cmd[256];
+            int n = snprintf(cmd, sizeof(cmd),
+                             "ip -6 addr add %s/128 dev lo >/dev/null 2>&1", local_addr);
+            if (n > 0 && (size_t)n < sizeof(cmd))
+            {
+                int rc = system(cmd);
+                (void)rc;
+                if (bind(sockfd, (const struct sockaddr *)&local, sizeof(local)) == 0)
+                {
+                    printf("Assigned %s to lo and bound IPv6 raw socket\n", local_addr);
+                    return 0;
+                }
+            }
+        }
+        perror("Failed to bind IPv6 raw socket");
+        return -1;
+    }
+
+    printf("Bound IPv6 raw socket to %s\n", local_addr);
+    return 0;
+}
+
 static inline int parse_ipv6_address(const char *addr_str, struct sockaddr_in6 *dest)
 {
     if (!addr_str || !dest)
@@ -109,6 +150,23 @@ static inline int create_ipv6_raw_socket_client(int protocol, const char *group_
             close(sockfd);
             return -1;
         }
+    }
+
+    return sockfd;
+}
+
+static inline int create_ipv6_raw_socket_bound(int protocol, const char *local_addr)
+{
+    int sockfd = create_ipv6_raw_socket(protocol);
+    if (sockfd < 0)
+    {
+        return -1;
+    }
+
+    if (bind_ipv6_raw_socket(sockfd, local_addr) < 0)
+    {
+        close(sockfd);
+        return -1;
     }
 
     return sockfd;
